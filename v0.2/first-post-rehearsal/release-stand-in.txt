@@ -1,0 +1,6 @@
+Fettwise first post: rehearsal.
+
+This file stands in for the release file. It is not the release and it claims nothing.
+It was signed with a throwaway key and stamped on December 7, 2026, to test the steps of the first post:
+sign the file, stamp the file and its signature together, check it, publish it on a host,
+fetch it back and check it offline.

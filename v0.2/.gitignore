@@ -1,0 +1,5 @@
+__pycache__/
+*.pyc
+# generated; holds throwaway test keys. Rebuild with build_test_ledger.py
+testledger/
+mytest/

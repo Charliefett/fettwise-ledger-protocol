@@ -1,0 +1,24 @@
+{
+  "note": "Bitcoin block 979155, the block the real proof in this folder arrives at. Header read from mempool.space and blockstream.info on December 7, 2026; both gave the same bytes. Not read from a Bitcoin node.",
+  "height": 979155,
+  "hash": "000000000000000000002ba5cce24647eae2376ad9f6bd46962fca7b99ec03cc",
+  "header": "00a037307d87b69925721a85f9eb50810b992691d0b12346ff1f00000000000000000000cb9b4d6192b5b015c823db966b5969d88d33d744d658b163f4c382db8f65b43ed39f166ba3f001174668de32",
+  "proof_digest": "97bcace9cf5b071be071f13de46d36cffe36a4ae5f0e07c6c4acd6577441a841",
+  "proof_origin": "anchors/seq-0.ots in this repository: the placeholder test genesis of the v0.1 mirror, stamped December 7, 2026",
+  "coinbase": "02000000010000000000000000000000000000000000000000000000000000000000000000ffffffff3203d3f00e05a178d39f002f466f756e6472792055534120506f6f6c202364726f70676f6c642f1721b97400007c9ec3460000feffffff02be2ec512000000002200205efc4cbddb79e97bb0e79742eb77fb75971eef38a08b8f763c9b1f45a51a22830000000000000000266a24aa21a9ed5b6308ae7baee8b80dbd5d2443065efc7cca2adf1b7595b04ecb515eaa7a8989d2f00e00",
+  "branch": [
+    "3ef995ba4fbcf3399ca2304d4fc1dc2368f1dce5bf36cc15ded0bf19471ef366",
+    "be9c32b39204f9eae4cfb41d63561fe5411c6f51ec8169a0cb61f6f2ef478245",
+    "0188b590d6f134162662f8031a83554bfd9d1ae1ff4c4f9ec32cda9c31f65a21",
+    "38d5b2bb5c43d0830c133a6a40edeccee89242cffe4f6726db9bb36ac74158b5",
+    "80be9156247dba78ae6524f10eae32df789b6ee96147d503a151682e13961ff6",
+    "6ac350ad32f942981cfca7b823c46fadb6f749a100623517d409f60c64e5729a",
+    "6c56aa130ca5e00caedb56fde00b86ee0703fcda6a340cc54eafa444e3f86a92",
+    "d8744cb4b0bb97eba0f0d3d3203e55fbe0dcb9878071cebe78565e137aab6949",
+    "cc3011f25becc40c6ca907df5fdca977dff183ade4b97af5c44b459cd399d782",
+    "c45a8739554f3b77e1c69ad0feab61c1451fd7479832e6f546c3dd47c7747277",
+    "b03038529476ebee5c94852d61cbfe260f8d1c8f68c4d9302b9a7454f92cac1f",
+    "94620e498e57416e8ca672d23fccf5abc23c424e34eb2e27f9f2579553e4a731"
+  ],
+  "height_note": "coinbase is the block's first transaction without witness data; branch is the hashes beside its path to the merkle root, lowest first, in the block's byte order. Read from mempool.space on December 8, 2026 and checked against the header: the transaction states height 979155."
+}
