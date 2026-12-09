@@ -1,0 +1,57 @@
+# Add an entry
+
+This repository is one host of the Peer-to-Peer Idea Ledger. It takes entries from anyone, by pull request. You can also serve your own folder and list it in `HOSTS.md`.
+
+## Before you start
+
+- **This is a review release.** Nothing is frozen and no cryptographer has reviewed it. `BREAKS.md` lists the attacks that still work.
+- **Your key is a review key.** The signer in this release stores a key unencrypted and calls it a throwaway test key (gap 39). Treat an entry made now as a review entry, and do not reuse a key that matters anywhere else.
+- **This host takes the entry and its proof, not your content.** The file stays with you. The entry holds its SHA-256, so anyone you give the file to can check it against the entry.
+- **An entry is public.** Taking it off this host later does not remove the copies other people hold.
+- **If you use `--built-on`, cite only entries that are already in `ledger/` here.** An entry that cites an entry with no proof on the same host is reported invalid (`BREAKS.md`, F2).
+
+## Steps
+
+Python 3, from the `v0.2/` folder of a clone of your fork.
+
+```
+pip install coincurve
+python3 signer.py --home me --ledger myledger keygen myname
+python3 signer.py --home me --ledger myledger sign myname note.txt     # prints the entry id and where the stamp file is
+python3 stamper.py stamp --ledger myledger me/myname/stamps/<digest>.stamp
+```
+
+The stamp is now waiting at the OpenTimestamps calendars. Reaching a Bitcoin block can take a few hours. Then:
+
+```
+python3 stamper.py upgrade --ledger myledger
+python3 stamper.py headers --ledger myledger
+python3 checker.py ledger myledger                                     # your entry should read "ok" with an anchor
+python3 host.py publish --ledger myledger --to ../ledger <entry-id>
+python3 checker.py ledger ../ledger
+```
+
+Leave out `--content` on the publish line. Commit the new files under `ledger/` and open a pull request. Do not commit `me/`: that folder holds your key.
+
+## What the check does
+
+Every pull request that touches `ledger/` is checked by `tools/check_entries.py`, using the checker from the main branch and not the one in the pull request. It passes when:
+
+1. Nothing outside `ledger/` and `HOSTS.md` is changed.
+2. Nothing already in `ledger/` is changed or removed. `bitcoin-headers.json` may gain block headers.
+3. The only new files are `ledger/entries/<id>.json` and `ledger/proofs/<digest>.ots`.
+4. The checker reads the folder with exit code 0, and no entry is invalid or without a Bitcoin date.
+
+You can run the same check yourself, with a clean clone of the main branch as the first folder and your branch as the second:
+
+```
+python3 tools/check_entries.py path/to/main path/to/your-branch
+```
+
+## What the host does
+
+Before merging, the host compares each block hash the check prints with a Bitcoin node or with two block explorers. The checker cannot show that a block header is in Bitcoin's chain.
+
+The host can decline a pull request. That is ordinary host moderation: it decides what this host serves, not what is on the record. A declined pull request stays visible, and the entry still checks out from your own copy and on any other host.
+
+Two pull requests open at the same time will both change `bitcoin-headers.json`. The second one to merge has to add its headers again on top of the first.
