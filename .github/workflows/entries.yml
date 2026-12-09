@@ -1,0 +1,25 @@
+name: Check entries
+
+on:
+  pull_request:
+    paths:
+      - "ledger/**"
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: The branch the pull request targets
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.base_ref }}
+          path: base
+      - name: The pull request, merged
+        uses: actions/checkout@v4
+        with:
+          path: pr
+      - name: Check with the checker from the target branch
+        run: python3 -I base/tools/check_entries.py base pr
