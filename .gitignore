@@ -1,0 +1,7 @@
+# Folders made by the steps in ENTRIES.md. me/ holds your private key.
+v0.2/me/
+v0.2/myledger/
+
+__pycache__/
+*.pyc
+.DS_Store
