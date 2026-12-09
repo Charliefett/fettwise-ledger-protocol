@@ -11,6 +11,9 @@ The Fettwise Ledger Protocol records four facts about a contribution: who said i
 | `v0.2/` | The release: the rules (`SPEC.md`), the tools (`signer.py`, `stamper.py`, `checker.py`, `host.py`), the tests and the papers (`papers/`). Byte for byte the contents of the signed release file. |
 | `ledger/` | The first entry on the Peer-to-Peer Idea Ledger, laid out the way a host serves it: the entry, its proof, the Bitcoin block headers the proof uses, and the release file under its fingerprint. |
 | `BREAKS.md` | The attacks that still work, the gaps that are open, the attacks that were tried and held, and how to report a new one. |
+| `ENTRIES.md` | How to add your own entry to this host, by pull request. |
+| `HOSTS.md` | The hosts that serve a ledger folder, and how to list yours. |
+| `tools/` | The check that runs on a pull request that adds an entry. It is not part of the signed release. |
 | `LICENSE` | MIT, for the code and `SPEC.md`. The papers are under CC BY 4.0 (`v0.2/papers/LICENSE.md`). |
 
 Where to start reading:
@@ -69,6 +72,10 @@ python3 -m unittest discover -s tests -v
 ```
 
 If you find a break, a wrong claim in a paper, or prior work that already does this, open an issue. A failing test is the best report.
+
+## Add an entry
+
+This repository takes entries from anyone, by pull request: the entry and its proof, not the content. `ENTRIES.md` has the steps. To serve your own folder instead, see `HOSTS.md`.
 
 ## What this does not show
 
