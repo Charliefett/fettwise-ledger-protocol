@@ -31,7 +31,18 @@ python3 host.py publish --ledger myledger --to ../ledger <entry-id>
 python3 checker.py ledger ../ledger
 ```
 
-Leave out `--content` on the publish line. Commit the new files under `ledger/` and open a pull request. Do not commit `me/`: that folder holds your key.
+Leave out `--content` on the publish line. Then commit only the new files under `ledger/`, from the top folder of the clone:
+
+```
+cd ..
+git add ledger/
+git status                                                             # staged: files under ledger/ only
+git commit -m "Add entry <entry-id>"
+```
+
+Open a pull request from that commit.
+
+Do not use `git add -A` or `git add .` here. `v0.2/me/` holds your private key. The top `.gitignore` keeps `me/` and `myledger/` out of git, but your content file (`note.txt` above) is not ignored, so leave it out of the commit.
 
 ## What the check does
 
