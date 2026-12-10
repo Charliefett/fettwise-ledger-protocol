@@ -235,7 +235,7 @@ L1 to L4 worked on December 9, 2026. L7 to L9 were found while those were fixed.
 
 - **How.** GitHub runs a `pull_request` workflow from the file in the pull request, not from the main branch. A pull request can change `.github/workflows/entries.yml` so that the check does nothing and still shows green. The script takes the checker from the main branch, but the workflow that calls the script does not come from there.
 - **Status.** Not run here: it follows from how GitHub documents the event. By default GitHub holds workflow runs from first-time contributors until the host approves them.
-- **Proposed, not decided.** Have GitHub take the workflow from the main branch (the `pull_request_target` event), reading the pull request's files and running nothing from them. Not tried.
+- **Changed, not tried yet.** The workflow now uses the `pull_request_target` event. GitHub takes that workflow from the default branch, so a pull request cannot change it. The pull request's files are checked out as data and nothing from them is run. The run fails if the merge GitHub gives is not of the pull request and the target branch as they stand. Until a pull request that changes the workflow has been tried against it, the status stays "not run". With this event GitHub no longer holds runs from first-time contributors.
 
 ### L7. A file name drew its own report
 
