@@ -855,6 +855,22 @@ class Traps(Case):
         self.assertEqual(self.tool("host.py", "--help", cwd=box_copy).returncode, 0)
         self.assertTrue(os.path.isdir(os.path.join(box_copy, "__pycache__")))
 
+    def test_TRAP_T8_the_release_readme_still_gives_the_plain_install_line(self):
+        # "pip install coincurve" stops on a Mac with Apple's Python (no pip
+        # command) and on Homebrew's Python (externally managed). ENTRIES.md
+        # is corrected. The README inside the signed release cannot change
+        # without a new release, so it still gives the plain line.
+        with open(os.path.join(BOX, "README.md"), encoding="utf-8") as f:
+            release_readme = f.read()
+        self.assertIn("\npip install coincurve", release_readme)
+        with open(os.path.join(TOP, "ENTRIES.md"), encoding="utf-8") as f:
+            entries = f.read()
+        self.assertNotIn("\npip install coincurve", entries)
+        self.assertIn("python3 -m venv .venv", entries)
+        self.assertIn("python3 -m pip install coincurve", entries)
+        with open(os.path.join(TOP, ".gitignore"), encoding="utf-8") as f:
+            self.assertIn("\n.venv/\n", f.read())
+
     def test_TRAP_T7_the_pull_request_check_fails_on_the_folder_an_entry_was_made_in(self):
         # The check reads every file in both folders, ignored by git or not.
         # Run on the clone the entry was made in, it fails on the key
