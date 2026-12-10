@@ -1,0 +1,5 @@
+# Keep every file exactly as it was committed.
+# Without this line, a clone on a machine with git's core.autocrlf setting on
+# (common on Windows) rewrites line endings, and the files in v0.2/ no longer
+# match the signed release byte for byte.
+* -text
