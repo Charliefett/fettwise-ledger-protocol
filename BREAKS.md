@@ -7,6 +7,7 @@ Every attack we know of against review release 0.2-review-1: who it hits, how it
 - December 7 and 8, 2026: `v0.2/tests/test_break.py`, inside the signed release. Its open holes are in `v0.2/papers/known-gaps.md`.
 - December 9, 2026: `breaks/test_attack_book.py`, run against this repository at `b58f046`. These findings are newer than the release, so they have no gap number yet. They go into `known-gaps.md` with the next release.
 - December 9, 2026, later the same day: the pull request check, `tools/check_entries.py`, was fixed. It is outside the signed release, so it can change without a new one. L1 to L4 are held now. Three more holes in the check were found while it was fixed (L7 to L9), and the same change closes them.
+- December 9, 2026, that evening: every step of the public guide (https://www.fettventures.com/ledger/guide) was run on a clean clone of this repository at `3fa7c77`. Seven traps came out of it (section T) and one limit of the build (section W). Nobody attacks in a trap. They have no gap number yet.
 
 **Run them yourself.**
 
@@ -22,9 +23,12 @@ cd v0.2 && python3 -m unittest tests.test_break -v
 | Works | The attack succeeds today. | `BREAK`: the test passes when the attack works |
 | Stated limit | It succeeds, and the papers already say the ledger does not show this. | `LIMIT` |
 | Held | The attack fails. | `HELD` |
+| Trap | Nobody attacks. The tools do what `SPEC.md` says, and a careful person is still caught. | `TRAP`: the test passes while the trap is there |
 | Open | A hole in the design with nothing to run yet. | none |
 
 **The count.** 17 attacks work. 5 are stated limits. 1 was not run (L6). 6 are open in the design with no test. 34 attempts held, 7 of them attacks on the pull request check that worked until it was fixed.
+
+Counted on their own: 7 traps that need no attacker (section T), each with a test. Two of them were wrong lines in this repository's own pages, and those lines are corrected.
 
 No cryptographer has reviewed any of this (gap 29). An attack missing from this list is not an attack that fails.
 
@@ -146,7 +150,7 @@ A ledger folder is one view. Nothing in it says what was left out.
 ### R5. Text inside a file rewrites the report on your screen
 
 - **How.** The checker prints two things from the folder as they are: the `source` string of `bitcoin-headers.json`, and file names. A new line and a terminal control code inside either one put a fake "ok" report on the screen and hide the real lines after it. The exit code and `--json` are not fooled.
-- **Prevent today.** Go by the exit code or `--json`. To see what is really printed: `python3 checker.py ledger <folder> | cat -v`.
+- **Prevent today.** Go by the exit code or `--json`. To see what is really printed: `python3 checker.py ledger <folder> | cat -v`. Exit code 0 means nothing is invalid. It does not mean every entry has a date (T1).
 - **Proposed, not decided.** Print only plain characters from a file, as the checker already does for calendar addresses.
 - **Status.** Works: `test_BREAK_R5_text_in_the_headers_file_rewrites_the_report_a_person_reads`, `test_BREAK_R5_a_file_name_carries_control_codes_into_the_report`.
 
@@ -258,6 +262,58 @@ What the check also stops: `test_HELD_L5_a_pull_request_cannot_change_remove_or_
 
 ---
 
+## T. Traps: nobody attacks, and a careful person is still caught
+
+Found on December 9, 2026, while every step of the public guide was run on a clean clone of this repository at `3fa7c77`. In each of these the tools do what `SPEC.md` says. They are listed because a person who follows the steps can walk into them alone, and because an attacker can lean on the first two.
+
+### T1. Exit code 0 does not mean every entry has a date
+
+- **How.** A proof file is missing, still waiting at the calendars, or names a block with no header on file. The entry reads `no date`, the summary reads `1 unanchored`, and `checker.py ledger` still ends with exit code 0. The exit code is 1 only when an entry is invalid or a proof file is bad. A script that goes by the exit code alone takes an undated entry for a dated one. A host can cause it by leaving one proof out.
+- **Prevent today.** Read each entry's line: `ok` with an anchor number is a date, and `no date` is not. A program reads `summary.unanchored` in the `--json` report and wants 0. `tools/check_entries.py` does that for a pull request.
+- **Proposed, not decided.** A way to ask the checker to fail when any entry has no date.
+- **Status.** Works: `test_TRAP_T1_exit_code_0_with_an_entry_that_has_no_date`.
+
+### T2. The host tool publishes an entry that has no date
+
+- **How.** `host.py publish` copies an entry whose proof is missing. It prints `proof    none there. No date from this source.` and ends with exit code 0. The entry is then in the folder a web server serves, public and undated, which is the opening A1 needs. `host.py fetch` does the same in the other direction: a host can serve an entry without its proof (`SPEC.md`, section 11), the fetch ends with exit code 0, and the member's copy reads `no date`.
+- **Prevent today.** Before you publish, run `python3 checker.py ledger <your ledger>` and publish only an entry that reads `ok` with an anchor. After a fetch, read the lines it prints. The pull request check refuses an entry with no date (`ENTRIES.md`).
+- **Proposed, not decided.** `publish` refuses an entry with no date unless it is told to go on.
+- **Status.** Works: `test_TRAP_T2_the_host_tool_publishes_an_entry_that_has_no_date`.
+
+### T3. The ignore rule names two folders
+
+- **How.** The top `.gitignore` keeps `v0.2/me/` and `v0.2/myledger/` out of git. Those are the names `ENTRIES.md` uses. A key folder made with another `--home` name is not ignored. Neither is your content file, a host folder, or a copy you fetched beside them. `git add -A` or `git add .` stages all of it, and a push makes it public. The pull request check then fails with `not an entry or a proof`, and by then the key file is already on GitHub.
+- **Prevent today.** Use the names `me` and `myledger`. Stage with `git add ledger/` and nothing else, and read `git status` before you commit (`ENTRIES.md`). A key file that was pushed is a copied key: retire the key.
+- **Proposed, not decided.** Keep the key folder outside the clone, or ignore everything under `v0.2/` that is not part of the release.
+- **Status.** Works: `test_TRAP_T3_the_ignore_rule_names_two_folders_and_no_others`.
+
+### T4. The signer cannot print its help without coincurve
+
+- **How.** `signer.py` imports the `coincurve` library on its first lines. Without it every signer command stops with `ModuleNotFoundError: No module named 'coincurve'`, `--help` included. The checker, the stamper and the host tool need nothing installed.
+- **Prevent today.** `pip install coincurve` first (`ENTRIES.md`). Nothing is lost by the stop.
+- **Status.** Works: `test_TRAP_T4_the_signer_cannot_print_its_help_without_coincurve`.
+
+### T5. Every run of sign is a new entry, and a retired key still signs
+
+- **How.** `signer.py sign` on the same file twice makes two entries with two ids. There is no unsign. Your next entry is chained to the second one, so leaving the second out shows as a chain gap. And `signer.py retire` only signs the retirement: the signer goes on signing with that key afterwards. Entries anchored after the retirement do not count (`SPEC.md`, section 7), and nothing says so when they are signed.
+- **Prevent today.** Sign once, and write down the entry id the first time. After `retire`, stop using the key.
+- **Proposed, not decided.** The signer says when this key has already signed the same fingerprint, and stops once the key has signed its retirement.
+- **Status.** Works: `test_TRAP_T5_every_run_of_sign_is_a_new_entry_and_a_retired_key_still_signs`.
+
+### T6. The release folder stops matching once a tool has run
+
+- **How.** `README.md` shows that `v0.2/` is the signed release file with `diff -r`, and it said that no output means they match. That holds on a fresh clone and after the checker has run. The host tool and the signer import the other tools, and most Pythons then leave a `v0.2/__pycache__/` folder. From then on the same command prints `Only in v0.2: __pycache__`. Seen with Python 3.13 on Linux and with Homebrew's Python on a Mac. Apple's own Python (`/usr/bin/python3`) keeps its cache in another place and the command stays silent. With any Python, after the steps in `ENTRIES.md` it also lists `me`, `myledger` and your own files. A reader who expects silence sees a difference and cannot tell whether it matters.
+- **Corrected.** `README.md` now says which lines are yours.
+- **Status.** Works: `test_TRAP_T6_the_release_folder_is_not_byte_for_byte_once_a_tool_has_run`. The test is skipped on a Python that keeps its cache elsewhere.
+
+### T7. The pull request check fails on the folder you made the entry in
+
+- **How.** `tools/check_entries.py` reads every file in both folders, ignored by git or not. That is on purpose: a pull request cannot hide a file from it (L8). `ENTRIES.md` said to run it with "your branch" as the second folder. Run on the clone the entry was made in, it fails on `v0.2/me/` and `v0.2/myledger/`, and on `v0.2/__pycache__/` where Python left one (T6), with one line for each file. It prints file names and never what a file holds.
+- **Corrected.** `ENTRIES.md` now gives the commands for two clean checkouts.
+- **Status.** Works: `test_TRAP_T7_the_pull_request_check_fails_on_the_folder_an_entry_was_made_in`.
+
+---
+
 ## W. The whole ledger: open in the design, nothing to run
 
 | Gap | What is open |
@@ -269,6 +325,8 @@ What the check also stops: `test_HELD_L5_a_pull_request_cannot_change_remove_or_
 | 29 | No cryptographer has reviewed v0.2. |
 
 Open in the build: gap 37 (a header whose height proof fails is reported only when something names it; L1 used this), gap 38 (the checker reads a block's first transaction only as far as its input script), gap 39 (the key is stored unencrypted; A5 and gap 16 start here).
+
+Open in the build, with no gap number yet: **the headers file does not split.** `bitcoin-headers.json` is one file for a whole ledger folder, and every fetch downloads all of it. In this repository it was 7,975 bytes with three blocks and it is 10,079 bytes with four, so a block adds about 2.1 to 2.7 KB. Entries dated by the same block share one header. Bitcoin makes about 52,560 blocks a year. If every one of them dated an entry on one host, the file would gain 110 to 140 MB a year. That is a sum, not a measurement. Nothing in v0.2 splits the file.
 
 ---
 

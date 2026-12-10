@@ -13,11 +13,16 @@ How to read a test name:
   LIMIT  it works, and the papers or SPEC.md already say the ledger does
          not show this. Kept so that nobody has to take that on trust.
   HELD   the attack fails.
+  TRAP   nobody attacks. The tools do what SPEC.md says and a careful
+         person is still caught. A passing TRAP test means the trap is
+         still there.
 
 The letter says who is hit:
   A  the author of an entry          R  a reader of a ledger
   H  a member who keeps a copy       L  the host that takes entries by
                                         pull request (this repository)
+  T  anyone who follows the steps: found on December 9, 2026 while the
+     public guide was tested on main at 3fa7c77
 
 Three kinds of test, as in test_break.py:
   * Real data: the first entry of the ledger (ledger/, Bitcoin blocks
@@ -29,7 +34,9 @@ Three kinds of test, as in test_break.py:
     repository, as the workflow runs it.
 
 Run from the top folder:   python3 -m unittest breaks.test_attack_book -v
-Standard library only. The one test that needs coincurve is skipped without it.
+Standard library only. The two tests that need coincurve and the one that
+needs git are skipped without them. T6 is skipped on a Python that keeps its
+cache outside the folder it runs in, as Apple's own Python does.
 """
 import contextlib
 import io
@@ -732,6 +739,152 @@ class PullRequestDoor(Case):
 
         self.refused(named("entries", "ab" * 32 + ".json\n"), "not an entry or a proof")
         self.refused(named(box.PROOFS_DIR, "ab" * 32 + ".ots\n"), "not an entry or a proof")
+
+# ============================================ T: traps, with no attacker
+
+class Traps(Case):
+    """Found on December 9, 2026, while every step of the public guide was
+    run on a clean clone of main at 3fa7c77.
+
+    Nobody attacks in these. The tools do what SPEC.md says, and a careful
+    person is still caught. A TRAP test passes while the trap is there."""
+
+    def tool(self, *args, cwd=BOX, flags=()):
+        """One of the release's tools, run as a person runs it."""
+        env = {k: v for k, v in os.environ.items()
+               if k not in ("PYTHONDONTWRITEBYTECODE", "PYTHONPYCACHEPREFIX")}
+        return subprocess.run([sys.executable, *flags, *args], cwd=cwd, env=env,
+                              capture_output=True, text=True)
+
+    def without_the_second_proof(self):
+        ledger = self.copy_of(REAL)
+        os.remove(os.path.join(ledger, box.PROOFS_DIR, SECOND_DIGEST + ".ots"))
+        return ledger
+
+    def test_TRAP_T1_exit_code_0_with_an_entry_that_has_no_date(self):
+        # One proof file is gone. The entry reads "no date" and the run
+        # still ends with exit code 0: 0 means nothing is invalid, and it
+        # does not mean that everything is dated.
+        ledger = self.without_the_second_proof()
+        code, out = report_text(ledger)
+        self.assertEqual(code, 0)
+        self.assertIn("no date  id " + SECOND_ID[:12], out)
+        self.assertIn("1 unanchored", out)
+        summary = box.check_ledger(ledger)["summary"]       # what a program can go by instead
+        self.assertEqual((summary["invalid"], summary["unanchored"]), (0, 1))
+
+    def test_TRAP_T2_the_host_tool_publishes_an_entry_that_has_no_date(self):
+        # host.py publish says so in one line and goes on. The entry is in
+        # the folder a web server will serve, with no date, and the exit
+        # code is 0.
+        to = os.path.join(self.tmp(), "hostfolder")
+        p = self.tool("host.py", "publish", "--ledger", self.without_the_second_proof(), "--to", to, SECOND_ID)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn("none there. No date from this source.", p.stdout)
+        self.assertTrue(os.path.isfile(os.path.join(to, "entries", SECOND_ID + ".json")))
+        self.assertFalse(os.path.exists(os.path.join(to, box.PROOFS_DIR, SECOND_DIGEST + ".ots")))
+
+    def test_TRAP_T3_the_ignore_rule_names_two_folders_and_no_others(self):
+        # .gitignore keeps v0.2/me/ and v0.2/myledger/ out of git. A key
+        # folder made with another --home name, the author's own file and a
+        # host folder made beside them are not ignored: "git add -A" stages
+        # them.
+        if shutil.which("git") is None:
+            self.skipTest("needs git")
+        repo = self.tmp()
+        shutil.copy(os.path.join(TOP, ".gitignore"), repo)
+        os.makedirs(os.path.join(repo, "v0.2"))
+        shutil.copy(os.path.join(BOX, ".gitignore"), os.path.join(repo, "v0.2"))
+        subprocess.run(["git", "init", "-q", repo], check=True, capture_output=True)
+
+        def ignored(path):
+            return subprocess.run(["git", "-C", repo, "check-ignore", "-q", path]).returncode == 0
+
+        self.assertTrue(ignored("v0.2/me/myname/key.json"))
+        self.assertTrue(ignored("v0.2/myledger/entries/" + "ab" * 32 + ".json"))
+        self.assertFalse(ignored("v0.2/keys/myname/key.json"))          # --home keys
+        self.assertFalse(ignored("v0.2/note.txt"))                      # the content
+        self.assertFalse(ignored("v0.2/hostfolder/content/" + "ab" * 32))
+        self.assertFalse(ignored("v0.2/mycopy/entries/" + "ab" * 32 + ".json"))
+
+    def test_TRAP_T4_the_signer_cannot_print_its_help_without_coincurve(self):
+        # The checker, the stamper and the host tool need nothing installed.
+        # The signer imports coincurve on its first lines, so even --help
+        # stops with a traceback.
+        flags = ("-S", "-E")                                 # a Python with nothing installed
+        if self.tool("-c", "import coincurve", flags=flags).returncode == 0:
+            self.skipTest("coincurve is on this Python's own path")
+        p = self.tool("signer.py", "--help", flags=flags)
+        self.assertNotEqual(p.returncode, 0)
+        self.assertIn("No module named 'coincurve'", p.stderr)
+        for name in ("checker.py", "stamper.py", "host.py"):
+            self.assertEqual(self.tool(name, "--help", flags=flags).returncode, 0, name)
+
+    def test_TRAP_T5_every_run_of_sign_is_a_new_entry_and_a_retired_key_still_signs(self):
+        try:
+            import signer
+        except ImportError:
+            self.skipTest("needs coincurve")
+        home, ledger = os.path.join(self.tmp(), "me"), os.path.join(self.tmp(), "ledger")
+        who = signer.Author(home, "name")
+        who.keygen()
+        first, _ = who.sign(b"the same file", [], ledger)
+        second, _ = who.sign(b"the same file", [], ledger)   # run again by mistake
+        self.assertNotEqual(first, second)
+        one, two = (box.load_json(os.path.join(ledger, "entries", eid + ".json")) for eid in (first, second))
+        self.assertEqual(one["content_fp"], two["content_fp"])
+        self.assertEqual(two["prev"], first)                 # chained: the second cannot be dropped unseen
+        who.retire(ledger)
+        after, _ = who.sign(b"signed after the retirement", [], ledger)   # nothing stops it
+        self.assertEqual(len(os.listdir(os.path.join(ledger, "entries"))), 4)
+        self.assertIn(after + ".json", os.listdir(os.path.join(ledger, "entries")))
+
+    def test_TRAP_T6_the_release_folder_is_not_byte_for_byte_once_a_tool_has_run(self):
+        # README.md compares v0.2/ with the signed release file by
+        # "diff -r". The checker leaves the folder as it was. The host tool
+        # and the signer import the other tools, and Python then leaves a
+        # __pycache__ folder behind, which diff -r reports. Seen with
+        # Python 3.13 on Linux and with Homebrew's Python on a Mac. Apple's
+        # own Python (/usr/bin/python3) keeps its cache in another place.
+        if sys.pycache_prefix is not None:
+            self.skipTest("this Python keeps its cache outside the folder")
+        box_copy = os.path.join(self.tmp(), "v0.2")
+        shutil.copytree(BOX, box_copy, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+        self.assertEqual(self.tool("checker.py", "ledger", REAL, cwd=box_copy).returncode, 0)
+        self.assertFalse(os.path.exists(os.path.join(box_copy, "__pycache__")))
+        self.assertEqual(self.tool("host.py", "--help", cwd=box_copy).returncode, 0)
+        self.assertTrue(os.path.isdir(os.path.join(box_copy, "__pycache__")))
+
+    def test_TRAP_T7_the_pull_request_check_fails_on_the_folder_an_entry_was_made_in(self):
+        # The check reads every file in both folders, ignored by git or not.
+        # Run on the clone the entry was made in, it fails on the key
+        # folder, the working ledger and Python's cache. It prints their
+        # names and never what a file holds.
+        def clean(of):
+            to = os.path.join(self.tmp(), "repo")
+            shutil.copytree(of, to, ignore=shutil.ignore_patterns(".git", "__pycache__", "*.pyc"))
+            return to
+
+        main, mine = clean(TOP), clean(TOP)
+        for rel, text in (("v0.2/me/myname/key.json", '{"secret": "not-printed"}'),
+                          ("v0.2/myledger/entries/" + "ab" * 32 + ".json", "{}"),
+                          ("v0.2/__pycache__/checker.cpython-313.pyc", "cache")):
+            path = os.path.join(mine, *rel.split("/"))
+            os.makedirs(os.path.dirname(path))
+            with open(path, "w") as f:
+                f.write(text)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = check_entries.main(main, mine)
+        self.assertEqual(code, 1)
+        for line in ("a new folder: v0.2/me/", "not an entry or a proof: v0.2/me/myname/key.json",
+                     "a new folder: v0.2/myledger/", "a new folder: v0.2/__pycache__/"):
+            self.assertIn(line, out.getvalue())
+        self.assertNotIn("not-printed", out.getvalue())
+        out = io.StringIO()                                  # two clean checkouts pass
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(check_entries.main(main, clean(TOP)), 0, out.getvalue())
+
 
 if __name__ == "__main__":
     unittest.main()

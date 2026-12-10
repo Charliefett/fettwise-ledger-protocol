@@ -56,11 +56,15 @@ Every pull request that touches `ledger/` is checked by `tools/check_entries.py`
 
 The steps above give you exactly that. `BREAKS.md`, section L, says what each rule is there to stop.
 
-You can run the same check yourself, with a clean clone of the main branch as the first folder and your branch as the second:
+You can run the same check yourself. Both folders have to be clean checkouts. The check reads every file, ignored by git or not, so the clone you made the entry in fails on `v0.2/me/` and `v0.2/myledger/`, and on Python's cache folder if it left one (`BREAKS.md`, T7). After your commit, from the top folder of the clone:
 
 ```
-python3 tools/check_entries.py path/to/main path/to/your-branch
+git worktree add --detach /tmp/flp-main origin/main
+git worktree add --detach /tmp/flp-mine HEAD
+python3 /tmp/flp-main/tools/check_entries.py /tmp/flp-main /tmp/flp-mine
 ```
+
+The first folder is the main branch and the second is your commit. It should end in `PASS`.
 
 ## What the host does
 
