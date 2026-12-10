@@ -1,54 +1,260 @@
-# Breaks
+# Breaks: the attack book
 
-What is known to work against review release 0.2-review-1, what is open, and what was tried and held. This list is drawn from `v0.2/tests/test_break.py`, `v0.2/README.md` and `v0.2/papers/known-gaps.md`. Where this list and those files differ, those files are right, because they are inside the signed release.
+Every attack we know of against review release 0.2-review-1: who it hits, how it happens, how to prevent it today, and whether it works. We would rather publish these than have someone else find them.
 
-In `test_break.py`, a test named BREAK passes when the attack works, so a passing BREAK test is an open hole. A test named HELD is an attack that fails.
+**Where this comes from.** Two break attempts by the author's side, kept as tests:
+
+- December 7 and 8, 2026: `v0.2/tests/test_break.py`, inside the signed release. Its open holes are in `v0.2/papers/known-gaps.md`.
+- December 9, 2026: `breaks/test_attack_book.py`, run against this repository at `b58f046`. These findings are newer than the release, so they have no gap number yet. They go into `known-gaps.md` with the next release.
+
+**Run them yourself.**
 
 ```
-cd v0.2
-python3 -m unittest tests.test_break -v
+python3 -m unittest breaks.test_attack_book -v            # from the top folder
+cd v0.2 && python3 -m unittest tests.test_break -v
 ```
 
-## Attacks that still work
+**How to read a status.**
 
-| # | Attack | Test | Gap |
-| --- | --- | --- | --- |
-| F2 | The author of a cited entry makes the entry that cites it invalid. T's author shows T's id. V builds on T and is stamped. T is stamped only afterwards, or never. V is reported invalid, although V's own anchor already shows T's id existed. | `test_BREAK_F2_author_of_a_cited_entry_invalidates_the_citer` | 35 |
-| F2 | A host that withholds the proof of a cited entry turns an honest entry that builds on it invalid. Showing the cited entry without its proof is worse for the citing entry than not showing it at all. | `test_BREAK_F2_host_withholding_a_cited_proof_turns_an_honest_entry_invalid` | 35 |
-| F6 | A test ledger whose block heights are simulated exits 0, and its entries are reported as valid and counted. The only sign a program can read is a free-text note. | `test_BREAK_F6_simulated_heights_pass_with_exit_code_0` | 36 |
-
-The rule for a cited entry with no date, or a later one, is not decided.
-
-## Open, and recorded as tests
-
-| Gap | What is open | Test (`v0.2/tests/test_box.py`) |
+| Status | Meaning | Test name |
 | --- | --- | --- |
-| 16 | A thief who holds a key before it is retired. The thief's entry counts. The fork flag is the only trace. | `test_KNOWN_OPEN_thief_before_retirement_still_counts` |
-| 20 | Two stamps in one block. Reported as a tie, not ordered. | `test_copy_loses_priority_and_same_block_is_a_tie` |
+| Works | The attack succeeds today. | `BREAK`: the test passes when the attack works |
+| Stated limit | It succeeds, and the papers already say the ledger does not show this. | `LIMIT` |
+| Held | The attack fails. | `HELD` |
+| Open | A hole in the design with nothing to run yet. | none |
 
-## Open, and not testable here
+**The count.** 21 attacks work. 5 are stated limits. 1 was not run (L6). 6 are open in the design with no test. 27 attempts held.
 
-- **A header with real work that is not in Bitcoin's chain.** The checker cannot tell. It prints the hash of every block it used, to compare with a Bitcoin node. Such a header states whatever height its maker chose.
-- **No cryptographer has reviewed v0.2** (gap 29).
+No cryptographer has reviewed any of this (gap 29). An attack missing from this list is not an attack that fails.
 
-## Open in the build
+---
+
+## A. Attacks on the author of an entry
+
+### A1. A copier gets the earlier date
+
+- **How.** You sign an entry and show it, or the file, before your stamp is in a Bitcoin block. A stamp through the calendars can take hours. A copier signs the same fingerprint with their own key and reaches an earlier block, for example by paying for a Bitcoin transaction of their own. The checker names the copier first. Nothing warns you.
+- **Prevent today.** Seal, anchor, then reveal. Show nothing until your proof reaches a block: not the file, not the fingerprint, not the entry. `signer.py sign` without `--sealed` writes a public entry into the ledger folder at once, so do not serve or sync that folder before the anchor.
+- **Status.** Works: `test_BREAK_A1_a_copier_who_sees_the_fingerprint_before_the_anchor_is_first`. The prevention holds: `test_HELD_A1_seal_then_anchor_then_reveal`.
+
+### A2. The first to anchor someone else's file is first
+
+- **How.** A stranger fingerprints a file you wrote and never stamped. Their entry is valid and counts. If you stamp later, the checker names them first. The same happens when someone who saw your draft seals it early and reveals it after you publish (gap 23).
+- **Prevent today.** Stamp before you show. The ledger says a key signed a fingerprint by a block. It does not say who wrote the file, and it says so (`SPEC.md`).
+- **Status.** Stated limit: `test_LIMIT_A2_the_first_to_anchor_someone_elses_file_is_first`.
+
+### A3. One changed byte is a different file
+
+- **How.** A copier adds one space to your text. The fingerprint is different, so the ledger shows two unrelated entries and no priority line.
+- **Prevent today.** Nothing in the ledger. Comparing two texts is outside it.
+- **Status.** Stated limit: `test_LIMIT_A3_one_changed_byte_is_a_different_file_to_the_ledger`.
+
+### A4. Short content is guessed from a public entry
+
+- **How.** A public entry shows the SHA-256 of your file with nothing mixed in. The nonce is in the id, not in the fingerprint. If the file is short or predictable (a price, a name, yes or no), anyone can hash their guesses and find the one that matches. "The content stays with the author" is not true for a file like that.
+- **Prevent today.** Add a line of random characters to a short file before you sign it, or keep the entry sealed.
+- **Proposed, not decided.** Mix the nonce into the content fingerprint.
+- **Status.** Works: `test_BREAK_A4_short_content_is_guessed_from_the_public_fingerprint`.
+
+### A5. A thief plants a retirement that erases your later entries
+
+- **How.** Someone copies your key file once (gap 39). They sign a retirement for your key, stamp it and keep it sealed. Nothing shows. You keep working for a year. Then they reveal it. Every entry you anchored after their stamp reads "does not count". The run still exits 0.
+- **Prevent today.** Keep the key file off any disk a stranger or a program can read. There is no repair afterwards.
+- **Proposed, not decided.** With one key, the ledger cannot tell the owner from a thief (gap 16). A second key that outranks the first (gap 19) is the lead.
+- **Status.** Works: `test_BREAK_A5_a_thief_plants_a_sealed_retirement_that_erases_the_owners_later_entries`.
+
+### A6. An author disowns entries that others built on
+
+- **How.** The same move by the key's owner. An author stamps a retirement before their first entry and keeps it sealed. They publish, others build on it, and later they reveal the retirement. Their own entries stop counting. The entries built on them stay valid, and their authors are not told.
+- **Prevent today.** Read an entry as a claim by a key, not as a promise that will stand. Keep your own copy of anything you build on.
+- **Status.** Works: `test_BREAK_A6_an_author_disowns_entries_others_built_on`.
+
+### A7. A key put back without its state file forks your own chain
+
+- **How.** You keep `key.json` somewhere safe and delete the working folder. `state.json`, which holds the id of your last entry, goes with it. When you put the key back, the signer stops with "not a regular file". The quick fix, a state file that says there is no last entry, signs a second first entry. Both entries are flagged as a fork for good, and a fork is also the only trace a thief leaves.
+- **Prevent today.** Keep `state.json` next to `key.json`. If it is gone, write it by hand with the id of your last entry before you sign: `{"last_id": "<64 hex characters>"}`.
+- **Proposed, not decided.** The signer says what is missing and how to rebuild it.
+- **Status.** Works: `test_BREAK_A7_a_key_put_back_without_its_state_file_forks_the_owners_chain`.
+
+### A8. The file is lost, or saved again
+
+- **How.** The ledger stores no file. If you lose yours, the entry proves that something existed and nobody can say what. If a program saves it again with other line endings or metadata, it no longer matches.
+- **Prevent today.** Keep the exact bytes: a read-only copy, or a git commit.
+- **Status.** Stated limit: `test_LIMIT_A8_a_file_saved_again_no_longer_matches_its_entry`.
+
+### Gap 16 and gap 39. The key is copied
+
+- **How.** The signer stores the key unencrypted. Whoever copies the file signs as you. Entries they anchor before you retire the key count.
+- **Prevent today.** Treat every key made by this release as a review key.
+- **Status.** Works: `test_KNOWN_OPEN_thief_before_retirement_still_counts` in `v0.2/tests/test_box.py`.
+
+### Gap 19. The key is lost
+
+- **How.** There is no recovery. You cannot sign again as that key, and you cannot retire it.
+- **Status.** Open. Not designed.
+
+### Gap 20. Two stamps land in one block
+
+- **How.** Two entries with one fingerprint in the same block are a tie. The checker does not order them.
+- **Status.** Works: `test_copy_loses_priority_and_same_block_is_a_tie` in `v0.2/tests/test_box.py`.
+
+---
+
+## B. Attacks on someone who builds on an entry
+
+### F2. The entry you cite is dated late, or its proof is held back (gap 35)
+
+- **How.** You build on entry T and your entry is anchored. If T is shown without a proof, or with a later date than yours, your entry is reported invalid, although your own anchor already shows T's id existed. T's author can do this by stamping late. A host can do it by holding back one proof. So can anyone who holds T's entry file and adds it to a folder without its proof.
+- **Prevent today.** Cite only entries that already have a date on the same host (`ENTRIES.md`).
+- **Proposed, not decided.** The rule for a cited entry with no date, or a later one.
+- **Status.** Works: `test_BREAK_F2_author_of_a_cited_entry_invalidates_the_citer`, `test_BREAK_F2_host_withholding_a_cited_proof_turns_an_honest_entry_invalid`.
+
+See also H3: a host can do this inside your own copy, and a later fetch does not undo it.
+
+---
+
+## R. Attacks on a reader
+
+A ledger folder is one view. Nothing in it says what was left out.
+
+### R1. A host hides a retirement, and a stolen key's entries count
+
+- **How.** A key is stolen and its owner retires it. A host serves the thief's later entry and leaves out the retirement. In that view the thief's entry counts, with no flag.
+- **Prevent today.** Check a key on more than one host before you rely on it.
+- **Status.** Works: `test_BREAK_R1_a_host_that_hides_a_retirement_makes_the_stolen_keys_entries_count`.
+
+### R2. A host hides the earlier entry
+
+- **How.** Two entries have one fingerprint. A host leaves out the earlier one. The later one reads as the only one.
+- **Prevent today.** As R1.
+- **Status.** Works: `test_BREAK_R2_a_host_that_hides_the_earlier_entry_shows_the_copy_alone`.
+
+### R3. One key shows two histories
+
+- **How.** A key signs "I will pay 100" for one reader and "I will pay 1" for another. Each folder checks clean. The fork flag appears only when both entries are in the same folder.
+- **Prevent today.** As R1. Share copies.
+- **Proposed, not decided, for R1 to R3.** Nothing in v0.2 lets a reader learn what a host leaves out. `SPEC.md` section 11 lists it under "does not cover": no index, no listing, no rule for many hosts.
+- **Status.** Works: `test_BREAK_R3_one_key_shows_two_histories_and_each_view_is_clean`.
+
+### R4. One of many sealed guesses is revealed
+
+- **How.** Someone seals "team A wins", "team B wins" and "team C wins" with three throwaway keys, then reveals the one that came true. The ledger shows one clean entry and no trace of the others.
+- **Prevent today.** A revealed seal shows the file existed by that block. It does not show it was the only guess. The core paper says so.
+- **Status.** Stated limit: `test_LIMIT_R4_one_of_many_sealed_guesses_is_revealed_and_the_rest_leave_no_trace`.
+
+### R5. Text inside a file rewrites the report on your screen
+
+- **How.** The checker prints two things from the folder as they are: the `source` string of `bitcoin-headers.json`, and file names. A new line and a terminal control code inside either one put a fake "ok" report on the screen and hide the real lines after it. The exit code and `--json` are not fooled.
+- **Prevent today.** Go by the exit code or `--json`. To see what is really printed: `python3 checker.py ledger <folder> | cat -v`.
+- **Proposed, not decided.** Print only plain characters from a file, as the checker already does for calendar addresses.
+- **Status.** Works: `test_BREAK_R5_text_in_the_headers_file_rewrites_the_report_a_person_reads`, `test_BREAK_R5_a_file_name_carries_control_codes_into_the_report`.
+
+### R6. A forged block with enough work gives any date since 2013
+
+- **How.** The checker does not show that a block header is in Bitcoin's chain. A header that is not in the chain passes if it carries the work the floor asks for, about 2^76 hashes, which `SPEC.md` puts at one eighth of the work of block 979155. Whoever does that work picks the height the block states, down to 227931 (2013), and the time printed beside it. One such block can date any number of entries made beforehand.
+- **Prevent today.** Compare every block hash the checker prints with a Bitcoin node or two block explorers. The checker says this on every run. A date nobody compared is not a date.
+- **Proposed in `SPEC.md`.** Carry a chain of headers, or ask a Bitcoin node.
+- **Status.** Works at the floor's price: `test_BREAK_R6_only_the_work_floor_stands_between_a_forger_and_any_date_since_2013`. The test lowers the floor to do it. With the floor as shipped, the same files give no date.
+
+### R7. A real stamp into an older block gets no date
+
+- **How.** The other side of the floor. A real Bitcoin block mined at a difficulty under about 17.6 trillion is refused, so an OpenTimestamps proof somebody already holds from before late August 2020 gives no date here.
+- **Prevent today.** Nothing. Lowering the floor makes R6 cheaper.
+- **Status.** Stated limit: `test_LIMIT_R7_a_real_block_mined_at_a_difficulty_under_17_6_trillion_is_refused`.
+
+### F6. A test ledger passes (gap 36)
+
+- **How.** A folder whose block heights are simulated exits 0, and its entries read as valid and counted. The only sign a program can read is a free-text note.
+- **Prevent today.** Read the "Anchors:" line. Trust a date only from `proofs/`.
+- **Status.** Works: `test_BREAK_F6_simulated_heights_pass_with_exit_code_0`.
+
+---
+
+## H. Attacks on a member's own copy
+
+`host.py fetch` checks every file before it writes. It also never replaces a proof that names a Bitcoin block, and that is the hole.
+
+### H1. A host pins a later date in your copy
+
+- **How.** An entry's proof reaches two blocks through two calendars. A host serves the proof with the earlier path cut off. Your copy takes the later date. When you fetch again from an honest host, the tool keeps the proof it has. Shown on the first entry of this ledger: 979432 in place of 979414.
+- **Prevent today.** Fetch into an empty folder from a second host and compare the anchors. If they differ, delete the proof file in your copy and fetch again.
+- **Status.** Works, on real data: `test_BREAK_H1_a_host_pins_a_later_date_in_a_members_copy`.
+
+### H2. A host pins no date at all
+
+- **How.** Anyone can write a proof file that says "this stamp is the merkle root of block N". It dates nothing. A host that serves it with a real entry gets it stored, because the entry is real. From then on your copy has no date for that entry, the run fails, and a fetch from an honest host keeps the bad proof.
+- **Prevent today.** As H1.
+- **Status.** Works, on real data: `test_BREAK_H2_a_host_pins_no_date_at_all_with_a_proof_anyone_can_write`.
+
+### H3. A cut proof makes an honest entry invalid in your copy
+
+- **How.** H1 and F2 together. Entry V builds on entry T. A host cuts T's proof so that T reads later than V. In your copy V is invalid, and fetching T again from an honest host does not repair it.
+- **Prevent today.** As H1.
+- **Proposed, not decided, for H1 to H3.** Keep whichever proof gives the earlier checked block, or merge the two.
+- **Status.** Works: `test_BREAK_H3_a_cut_proof_from_a_host_makes_an_honest_citing_entry_invalid_for_good`.
+
+---
+
+## L. Attacks on a host that takes entries by pull request
+
+This repository is such a host. `tools/check_entries.py` runs on every pull request that touches `ledger/`. A pass is not a review. Each of these needs the host to merge without reading the whole change.
+
+### L1. One junk header passes, then blocks every later pull request
+
+- **How.** A pull request adds a line to `bitcoin-headers.json`: any height, 80 zero bytes, nothing that shows a height. The check passes and the checker says nothing about it (gap 37). After the merge, the tools drop that line whenever they write the file, as they are built to. The check reads that as "block was changed or removed", so every pull request made by following `ENTRIES.md` fails until the host repairs the file by hand.
+- **Status.** Works: `test_BREAK_L1_one_junk_header_passes_and_then_blocks_every_pull_request_the_tools_make`.
+
+### L2. A pull request rewrites the line every reader sees
+
+- **How.** The check compares headers and heights in `bitcoin-headers.json`, not the `source` string. A pull request sets it to the text of R5 and passes. After the merge, everyone who runs the checker on this repository sees it.
+- **Status.** Works: `test_BREAK_L2_a_pull_request_rewrites_the_source_line_every_reader_sees`.
+
+### L3. A copy under another name passes
+
+- **How.** A pull request adds a copy of an existing entry under a file name that sorts first. The check passes. The report then lists the real file as the extra copy.
+- **Status.** Works: `test_BREAK_L3_a_copy_under_another_name_passes_and_the_first_entry_reads_as_the_copy`.
+
+### L4. A rewritten host list and a proof of nothing pass
+
+- **How.** `HOSTS.md` may change in any way, so a pull request can replace the list of hosts. It can also add proof files that no entry uses.
+- **Status.** Works: `test_BREAK_L4_a_rewritten_hosts_list_and_a_proof_of_nothing_pass`.
+
+### L6. The pull request brings its own workflow
+
+- **How.** GitHub runs a `pull_request` workflow from the file in the pull request, not from the main branch. A pull request can change `.github/workflows/entries.yml` so that the check does nothing and still shows green. The script takes the checker from the main branch, but the workflow that calls the script does not come from there.
+- **Status.** Not run here: it follows from how GitHub documents the event. By default GitHub holds workflow runs from first-time contributors until the host approves them.
+
+- **Prevent today, for L1 to L6.** The host reads every changed file, runs `python3 tools/check_entries.py` from a clean clone of the main branch, and compares each block hash with a Bitcoin node, as `ENTRIES.md` says.
+- **Proposed, not decided.** The check refuses a header that shows no height or that no entry uses, a changed `source`, an entry whose file name is not its id, and a proof no entry uses, and it reports a changed `HOSTS.md`. `tools/` is outside the signed release, so this can change now.
+
+What the check does stop: `test_HELD_L5_a_pull_request_cannot_change_remove_or_smuggle`. A changed or respaced entry, a removed proof, a replaced header, a changed checker, a content file, a link, and an entry with no stamp all fail.
+
+---
+
+## W. The whole ledger: open in the design, nothing to run
 
 | Gap | What is open |
 | --- | --- |
-| 37 | A header on file whose height proof fails is reported only when a proof or a not-before block names that height. Nothing is dated by such a header, because it is never used. |
-| 38 | The checker reads a block's first transaction only as far as the end of its input script, and takes the rest as bytes to hash. The review found no way past the height rule. |
-| 39 | The signer stores a key unencrypted. The first entry is signed with such a key, named a review key. Whoever copies the key file can sign as its author. |
+| 17 | One person, many keys. Rings of keys that cite each other. |
+| 18 | Flooding the ledger with entries. |
+| 21 | Calendars can refuse a stamp. They cannot forge one. The tool needs two to accept. |
+| 22 | Nobody is paid to host. Any copy can be the next host. |
+| 29 | No cryptographer has reviewed v0.2. |
 
-The design gaps (17 to 27: many keys for one person, lost keys, the tie window, who pays for hosting, encryption for sends, and others) are in `v0.2/papers/known-gaps.md`.
+Open in the build: gap 37 (a header whose height proof fails is reported only when something names it; L1 uses this), gap 38 (the checker reads a block's first transaction only as far as its input script), gap 39 (the key is stored unencrypted; A5 and gap 16 start here).
+
+---
 
 ## Tried and held
 
-Each of these is a test named HELD in `v0.2/tests/test_break.py`.
+25 tests named HELD in `v0.2/tests/test_break.py`, and 2 in `breaks/test_attack_book.py`.
 
 - **Moving a real stamp to another block.** The first real stamp filed under block 979000, or under block 0, gets no date. An entry cannot claim it was signed after a block that does not exist. A host fetch does not carry a relabeled header into a member's copy, and a host cannot hold a header's place in a copy.
 - **Passing off a block as a block of another height.** A node inside the merkle tree offered as the first transaction, the transaction with its witness data, another transaction or another path, a transaction that states the height but is not in the block, a block from before blocks stated their height, a header without the work, a cheap made-up block.
 - **Taking priority without the content, and backdating a retirement with a stolen key.**
 - **Forged and reused signatures.** A forged signature, a malleated signature, a swapped signed field, a signature replayed from another entry, another entry's proof, a duplicate JSON key, uppercase hex.
+- **A copier against an author who seals first** (A1).
+- **A pull request that changes, removes or smuggles a file** (L5).
 
 The tests in `test_box.py`, `test_stamper.py`, `test_first_post.py` and `test_not_before.py` cover more. `v0.2/README.md` lists what they show.
 
