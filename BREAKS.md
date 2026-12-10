@@ -8,6 +8,7 @@ Every attack we know of against review release 0.2-review-1: who it hits, how it
 - December 9, 2026: `breaks/test_attack_book.py`, run against this repository at `b58f046`. These findings are newer than the release, so they have no gap number yet. They go into `known-gaps.md` with the next release.
 - December 9, 2026, later the same day: the pull request check, `tools/check_entries.py`, was fixed. It is outside the signed release, so it can change without a new one. L1 to L4 are held now. Three more holes in the check were found while it was fixed (L7 to L9), and the same change closes them.
 - December 9, 2026, that evening: every step of the public guide (https://www.fettventures.com/ledger/guide) was run on a clean clone of this repository at `3fa7c77`. Seven traps came out of it (section T) and one limit of the build (section W). Nobody attacks in a trap. They have no gap number yet.
+- December 9, 2026, that night: the first steps of `ENTRIES.md` were run at `6d2b975` on a Mac (macOS 15.5) with Apple's Python 3.9.6 and with Homebrew's Python 3.15.2, and on Linux with Python 3.13. One more trap came out of it (T8).
 
 **Run them yourself.**
 
@@ -28,7 +29,7 @@ cd v0.2 && python3 -m unittest tests.test_break -v
 
 **The count.** 17 attacks work. 5 are stated limits. 1 was tried on GitHub and held, with no test in this book (L6). 6 are open in the design with no test. 34 attempts held, 7 of them attacks on the pull request check that worked until it was fixed.
 
-Counted on their own: 7 traps that need no attacker (section T), each with a test. Two of them were wrong lines in this repository's own pages, and those lines are corrected.
+Counted on their own: 8 traps that need no attacker (section T), each with a test. Three of them were wrong lines in this repository's own pages. Those lines are corrected, except one inside the signed release (T8).
 
 No cryptographer has reviewed any of this (gap 29). An attack missing from this list is not an attack that fails.
 
@@ -267,7 +268,7 @@ What the check also stops: `test_HELD_L5_a_pull_request_cannot_change_remove_or_
 
 ## T. Traps: nobody attacks, and a careful person is still caught
 
-Found on December 9, 2026, while every step of the public guide was run on a clean clone of this repository at `3fa7c77`. In each of these the tools do what `SPEC.md` says. They are listed because a person who follows the steps can walk into them alone, and because an attacker can lean on the first two.
+Found on December 9, 2026, while every step of the public guide was run on a clean clone of this repository at `3fa7c77`. In each of these the tools do what `SPEC.md` says. They are listed because a person who follows the steps can walk into them alone, and because an attacker can lean on the first two. T8 was found later that night, on a Mac.
 
 ### T1. Exit code 0 does not mean every entry has a date
 
@@ -293,7 +294,7 @@ Found on December 9, 2026, while every step of the public guide was run on a cle
 ### T4. The signer cannot print its help without coincurve
 
 - **How.** `signer.py` imports the `coincurve` library on its first lines. Without it every signer command stops with `ModuleNotFoundError: No module named 'coincurve'`, `--help` included. The checker, the stamper and the host tool need nothing installed.
-- **Prevent today.** `pip install coincurve` first (`ENTRIES.md`). Nothing is lost by the stop.
+- **Prevent today.** Install `coincurve` first, the way `ENTRIES.md` says (T8). Nothing is lost by the stop.
 - **Status.** Works: `test_TRAP_T4_the_signer_cannot_print_its_help_without_coincurve`.
 
 ### T5. Every run of sign is a new entry, and a retired key still signs
@@ -314,6 +315,14 @@ Found on December 9, 2026, while every step of the public guide was run on a cle
 - **How.** `tools/check_entries.py` reads every file in both folders, ignored by git or not. That is on purpose: a pull request cannot hide a file from it (L8). `ENTRIES.md` said to run it with "your branch" as the second folder. Run on the clone the entry was made in, it fails on `v0.2/me/` and `v0.2/myledger/`, and on `v0.2/__pycache__/` where Python left one (T6), with one line for each file. It prints file names and never what a file holds.
 - **Corrected.** `ENTRIES.md` now gives the commands for two clean checkouts.
 - **Status.** Works: `test_TRAP_T7_the_pull_request_check_fails_on_the_folder_an_entry_was_made_in`.
+
+### T8. The install step stops before the first tool runs
+
+- **How.** `ENTRIES.md` and the guide began with `pip install coincurve`. A Mac with Apple's Python has no `pip` command, and the step stops with `command not found: pip`. Homebrew's Python refuses the install with `externally-managed-environment`. And `coincurve` 21.0.0 has no build for Python 3.15: the install fails there inside a virtual environment too, so the signer does not run on that Python at all. Seen on macOS 15.5 with Apple's Python 3.9.6 and Homebrew's Python 3.15.2. The checker, the stamper and the host tool need nothing installed, and they ran on both.
+- **Prevent today.** Make a virtual environment with a Python that `coincurve` has a build for, and install with `python3 -m pip` (`ENTRIES.md`). Tried and working: Python 3.9.6 on a Mac, Python 3.13 on Linux.
+- **Corrected.** `ENTRIES.md` now starts with a virtual environment and says which Pythons were tried. The top `.gitignore` names `.venv/`: Python 3.9 leaves that folder unignored, and `git add -A` would stage it.
+- **Not corrected.** `v0.2/README.md` is inside the signed release and still says `pip install coincurve`. It changes with the next release.
+- **Status.** Works: `test_TRAP_T8_the_release_readme_still_gives_the_plain_install_line`. The failures themselves depend on the machine and have no test.
 
 ---
 

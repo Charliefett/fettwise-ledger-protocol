@@ -2,6 +2,9 @@
 v0.2/me/
 v0.2/myledger/
 
+# The virtual environment from the steps in ENTRIES.md. Python 3.9 does not ignore it by itself.
+.venv/
+
 __pycache__/
 *.pyc
 .DS_Store

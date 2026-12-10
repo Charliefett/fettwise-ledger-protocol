@@ -56,7 +56,7 @@ mkdir /tmp/flp && tar -xf ledger/content/f94320b024809b24212b9cec5d3841fb787eee6
 diff -r /tmp/flp/fettwise-box-0.2-review-1/v0.2 v0.2
 ```
 
-On a fresh clone, no output means they match. Once `host.py` or `signer.py` has run, most Pythons leave a cache folder behind and the command prints `Only in v0.2: __pycache__`. Apple's own Python on a Mac does not. After the steps in `ENTRIES.md` it also lists `me`, `myledger` and your own files. Lines that start `Only in v0.2` and name those are yours. Any other line is a real difference (`BREAKS.md`, T6).
+On a fresh clone, no output means they match. Once `host.py` or `signer.py` has run, most Pythons leave a cache folder behind and the command prints `Only in v0.2: __pycache__`. Apple's own Python on a Mac does not. After the steps in `ENTRIES.md` it also lists `.venv`, `me`, `myledger` and your own files. Lines that start `Only in v0.2` and name those are yours. Any other line is a real difference (`BREAKS.md`, T6).
 
 The same entry is served by a host at https://www.fettventures.com/ledger. That page has five commands that fetch the entry from the host into your own copy and check it there. A changed copy fails the check, and any copy that passes is as good as any other.
 
@@ -67,7 +67,7 @@ This release exists to be attacked. `BREAKS.md` lists what is already known to w
 ```
 cd v0.2
 python3 -m unittest tests.test_break -v       # the break attempt, kept as tests; needs nothing installed
-pip install coincurve opentimestamps          # for the rest of the tests
+python3 -m pip install coincurve opentimestamps   # for the rest of the tests, in a virtual environment (ENTRIES.md)
 python3 -m unittest discover -s tests -v
 ```
 

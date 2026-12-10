@@ -15,11 +15,15 @@ This repository is one host of the Peer-to-Peer Idea Ledger. It takes entries fr
 Python 3, from the `v0.2/` folder of a clone of your fork.
 
 ```
-pip install coincurve
+python3 -m venv .venv
+source .venv/bin/activate
+python3 -m pip install coincurve
 python3 signer.py --home me --ledger myledger keygen myname
 python3 signer.py --home me --ledger myledger sign myname note.txt     # prints the entry id and where the stamp file is
 python3 stamper.py stamp --ledger myledger me/myname/stamps/<digest>.stamp
 ```
+
+The first three lines make a folder, `.venv`, that holds its own Python, and put the one library the signer needs into it. A plain `pip install coincurve` stops on many machines (`BREAKS.md`, T8). Tried: Python 3.9.6 on a Mac and Python 3.13 on Linux work. Python 3.15 does not, because `coincurve` has no build for it yet. In a new terminal window, run the `source` line again before the signer.
 
 The stamp is now waiting at the OpenTimestamps calendars. Reaching a Bitcoin block can take a few hours. Then:
 
@@ -42,7 +46,7 @@ git commit -m "Add entry <entry-id>"
 
 Open a pull request from that commit.
 
-Do not use `git add -A` or `git add .` here. `v0.2/me/` holds your private key. The top `.gitignore` keeps `me/` and `myledger/` out of git, but your content file (`note.txt` above) is not ignored, so leave it out of the commit.
+Do not use `git add -A` or `git add .` here. `v0.2/me/` holds your private key. The top `.gitignore` keeps `me/`, `myledger/` and `.venv/` out of git, but your content file (`note.txt` above) is not ignored, so leave it out of the commit.
 
 ## What the check does
 
@@ -56,7 +60,7 @@ Every pull request that touches `ledger/` is checked by `tools/check_entries.py`
 
 The steps above give you exactly that. `BREAKS.md`, section L, says what each rule is there to stop.
 
-You can run the same check yourself. Both folders have to be clean checkouts. The check reads every file, ignored by git or not, so the clone you made the entry in fails on `v0.2/me/` and `v0.2/myledger/`, and on Python's cache folder if it left one (`BREAKS.md`, T7). After your commit, from the top folder of the clone:
+You can run the same check yourself. Both folders have to be clean checkouts. The check reads every file, ignored by git or not, so the clone you made the entry in fails on `v0.2/me/`, `v0.2/myledger/` and `v0.2/.venv/`, and on Python's cache folder if it left one (`BREAKS.md`, T7). After your commit, from the top folder of the clone:
 
 ```
 git worktree add --detach /tmp/flp-main origin/main
