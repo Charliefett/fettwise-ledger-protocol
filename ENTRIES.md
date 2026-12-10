@@ -54,9 +54,10 @@ Every pull request that touches `ledger/` is checked by `tools/check_entries.py`
 
 1. Nothing outside `ledger/` is changed. A change to `HOSTS.md` goes in a pull request of its own.
 2. Nothing already in `ledger/` is changed or removed. `bitcoin-headers.json` may gain block headers, and nothing else in it changes. If your tools rewrote its `source` line, put the line back as it is on the main branch.
-3. The only new files are `ledger/entries/<id>.json` and `ledger/proofs/<digest>.ots`: an entry named by its id, and its proof named by its stamp digest. No new folder and no link. This host does not take a proof without its entry.
-4. Every block header you add shows its height, and your proof or your entry's not-before block arrives at it.
-5. The checker reads the folder with exit code 0, and no entry is invalid, stored twice or without a Bitcoin date.
+3. The only new files are `ledger/entries/<id>.json` and `ledger/proofs/<digest>.ots`. No new folder and no link.
+4. Every entry file is named by its id, and every proof file by its stamp digest. This host does not take a proof without its entry.
+5. Every block header you add shows its height, and your proof or your entry's not-before block arrives at it.
+6. The checker reads the folder with exit code 0, and no entry is invalid, stored twice or without a Bitcoin date.
 
 The steps above give you exactly that. `BREAKS.md`, section L, says what each rule is there to stop.
 
