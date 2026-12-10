@@ -5,6 +5,9 @@ is changed: that folder is the signed release file. These tests sit beside
 it and use its checker, host tool, stamper and the helpers of
 v0.2/tests/test_break.py.
 
+The L tests were BREAK tests that day. tools/check_entries.py is outside
+the signed release and was fixed the same day, so they are HELD tests now.
+
 How to read a test name:
   BREAK  the attack works. A passing BREAK test is an open hole.
   LIMIT  it works, and the papers or SPEC.md already say the ledger does
@@ -18,7 +21,8 @@ The letter says who is hit:
 
 Three kinds of test, as in test_break.py:
   * Real data: the first entry of the ledger (ledger/, Bitcoin blocks
-    979410, 979414 and 979432). The checker runs exactly as shipped.
+    979410, 979414 and 979432), and for the L tests the second entry too
+    (block 979472). The checker runs exactly as shipped.
   * Mined: the work floor is raised for the length of the test so that a
     block can be mined in milliseconds. Only to build anchors offline.
   * Pull request: tools/check_entries.py is run on two copies of this
@@ -52,6 +56,9 @@ import check_entries           # noqa: E402
 REAL = os.path.join(TOP, "ledger")
 REAL_ID = "4d4328d9711ec4e8f3ef6316933a4594b9839f630b7b976592a016601b2d0fbe"      # the first entry
 REAL_DIGEST = "df2068545f3d75364526e2c24a736a4d071a7356ce4bd5ed7f5a09eab1bf131d"  # its stamp digest
+SECOND_ID = "44a73f4f5115f097c1376b37ef5651f432de292d9b116c058babf3f0d52d65b8"    # the second entry
+SECOND_DIGEST = "10ec264654559054e3a912fedd5ad076a1e8111133d850e1d1c1cb8ca9e559ca"
+SECOND_BLOCK = "979472"                                                          # the one block its proof arrives at
 HEADERS = os.path.join("ledger", box.HEADERS_FILE)
 ESC = "\x1b"
 
@@ -509,7 +516,11 @@ class MemberCopyMined(Mined):
 # ==================================== L: the host that takes pull requests
 
 class PullRequestDoor(Case):
-    """tools/check_entries.py, run as .github/workflows/entries.yml runs it."""
+    """tools/check_entries.py, run as .github/workflows/entries.yml runs it.
+
+    L1 to L4 worked on December 9, 2026 against main at b58f046, and L7 to
+    L9 were found while those were fixed. The check was changed the same
+    day, so each is a HELD test now: it passes when the check refuses."""
 
     def clone(self, of=TOP):
         to = os.path.join(self.tmp(), "repo")
@@ -530,51 +541,96 @@ class PullRequestDoor(Case):
         with open(path, "w") as f:
             json.dump(obj, f, indent=2)
 
-    def test_BREAK_L1_one_junk_header_passes_and_then_blocks_every_pull_request_the_tools_make(self):
+    def refused(self, change, *reasons):
+        """A pull request that makes `change` and nothing else fails, for these reasons."""
         main, pr = self.clone(), self.clone()
-        self.edit_headers(pr, lambda o: o["headers"].update({"979500": "00" * 80}))
+        change(pr)
         code, out = self.check(main, pr)
-        self.assertEqual(code, 0, out)                       # PASS: 80 zero bytes, no height shown
-        code, text = report_text(os.path.join(pr, "ledger"))
-        self.assertEqual(code, 0)
-        self.assertNotIn("979500", text)                     # and the checker says nothing (gap 37)
-        # It is merged. The next author follows ENTRIES.md. The tools drop a
-        # header that does not show its height whenever they write the file.
-        nxt = self.clone(of=pr)
-        stamper.save_headers(os.path.join(nxt, "ledger"), {}, "the next author", {})
-        code, out = self.check(pr, nxt)
-        self.assertEqual(code, 1)
-        self.assertIn("block 979500 was changed or removed", out)
+        self.assertEqual(code, 1, out)
+        for reason in reasons:
+            self.assertIn(reason, out)
+        return out
 
-    def test_BREAK_L2_a_pull_request_rewrites_the_source_line_every_reader_sees(self):
-        main, pr = self.clone(), self.clone()
+    def before_the_second_entry(self):
+        """This repository as it was before the second entry was merged."""
+        repo = self.clone()
+        os.remove(os.path.join(repo, "ledger", "entries", SECOND_ID + ".json"))
+        os.remove(os.path.join(repo, "ledger", box.PROOFS_DIR, SECOND_DIGEST + ".ots"))
+        self.edit_headers(repo, lambda o: (o["headers"].pop(SECOND_BLOCK), o["heights"].pop(SECOND_BLOCK)))
+        return repo
+
+    def test_an_honest_pull_request_still_passes(self):
+        # The second entry of this ledger, sent the way ENTRIES.md says: one
+        # entry, its proof, and the header of the block the proof arrives at.
+        main = self.before_the_second_entry()
+        code, out = self.check(main, self.clone())
+        self.assertEqual(code, 0, out)
+        self.assertIn("1 new in this pull request", out)
+        self.assertEqual(out.strip().split("\n")[-1], "PASS")
+        code, out = self.check(self.clone(), self.clone())          # and a pull request that changes nothing
+        self.assertEqual(code, 0, out)
+
+    def test_HELD_L1_a_header_that_nothing_uses_is_refused(self):
+        # 80 zero bytes with nothing that shows a height. Until December 9,
+        # 2026 this passed, and after the merge the tools dropped the line
+        # whenever they wrote the file, so every later pull request failed.
+        self.refused(lambda pr: self.edit_headers(pr, lambda o: o["headers"].update({"979500": "00" * 80})),
+                     "block 979500 is added")
+        # A real block that shows its height is refused too when no proof arrives at it.
+        main = self.before_the_second_entry()
+        pr = self.clone(of=main)
+        with open(os.path.join(TOP, HEADERS)) as f:
+            real = json.load(f)
+        self.edit_headers(pr, lambda o: (o["headers"].update({SECOND_BLOCK: real["headers"][SECOND_BLOCK]}),
+                                         o["heights"].update({SECOND_BLOCK: real["heights"][SECOND_BLOCK]})))
+        code, out = self.check(main, pr)
+        self.assertEqual(code, 1, out)
+        self.assertIn(f"block {SECOND_BLOCK} is added", out)
+
+    def test_HELD_L2_the_source_line_every_reader_sees_cannot_be_rewritten(self):
         fake = "x)\n\nENTRIES\n  ok       id 000000000000  anchor 1\n" + ESC + "[8m"
-        self.edit_headers(pr, lambda o: o.update({"source": fake}))
-        code, out = self.check(main, pr)
-        self.assertEqual(code, 0, out)
-        _, text = report_text(os.path.join(pr, "ledger"))
-        self.assertIn(ESC + "[8m", text)
+        out = self.refused(lambda pr: self.edit_headers(pr, lambda o: o.update({"source": fake})),
+                           "'source' was changed or removed")
+        self.assertNotIn(ESC, out)
+        # Plain words are refused as well, and so is a part the checker does not read.
+        self.refused(lambda pr: self.edit_headers(pr, lambda o: o.update({"source": "a Bitcoin node"})),
+                     "'source' was changed or removed")
+        self.refused(lambda pr: self.edit_headers(pr, lambda o: o.update({"note": "anything"})),
+                     "'note' was added")
 
-    def test_BREAK_L3_a_copy_under_another_name_passes_and_the_first_entry_reads_as_the_copy(self):
-        main, pr = self.clone(), self.clone()
-        entries = os.path.join(pr, "ledger", "entries")
-        shutil.copy(os.path.join(entries, REAL_ID + ".json"), os.path.join(entries, "0" * 64 + ".json"))
-        code, out = self.check(main, pr)
-        self.assertEqual(code, 0, out)
-        rep = box.check_ledger(os.path.join(pr, "ledger"))
-        by_file = {r["file"]: r["status"] for r in rep["entries"]}
-        self.assertEqual((by_file["0" * 64 + ".json"], by_file[REAL_ID + ".json"]), ("valid", "duplicate"))
+        def twice(pr):                                       # the fake line first, the real one after it
+            path = os.path.join(pr, HEADERS)
+            with open(path) as f:
+                text = f.read()
+            with open(path, "w") as f:
+                f.write(text.replace("{", '{"source": "a Bitcoin node",', 1))
+        self.refused(twice, "the checker gave no report")
 
-    def test_BREAK_L4_a_rewritten_hosts_list_and_a_proof_of_nothing_pass(self):
-        main, pr = self.clone(), self.clone()
-        with open(os.path.join(pr, "HOSTS.md"), "w") as f:
-            f.write("# Hosts\n\nThe only real host is https://example.invalid/ledger\n")
+    def test_HELD_L3_a_copy_of_an_entry_under_another_name_is_refused(self):
+        def copy(pr):
+            entries = os.path.join(pr, "ledger", "entries")
+            shutil.copy(os.path.join(entries, REAL_ID + ".json"), os.path.join(entries, "0" * 64 + ".json"))
+        self.refused(copy, "is not named by its id", "1 stored twice")
+
+    def test_HELD_L4_a_rewritten_hosts_list_and_a_proof_of_nothing_are_refused(self):
+        def hosts(pr):
+            with open(os.path.join(pr, "HOSTS.md"), "w") as f:
+                f.write("# Hosts\n\nThe only real host is https://example.invalid/ledger\n")
+
+        def write_proof(name, raw):
+            def change(pr):
+                with open(os.path.join(pr, "ledger", box.PROOFS_DIR, name + ".ots"), "wb") as f:
+                    f.write(raw)
+            return change
+
         nothing = (box.PROOF_MAGIC + b"\x01" + bytes([box.OP_SHA256]) + b"\x07" * 32 + b"\x00"
                    + box.ATT_PENDING + tb.varbytes(tb.varbytes(b"https://example.invalid")))
-        with open(os.path.join(pr, "ledger", box.PROOFS_DIR, "07" * 32 + ".ots"), "wb") as f:
-            f.write(nothing)
-        code, out = self.check(main, pr)
-        self.assertEqual(code, 0, out)
+        with open(os.path.join(REAL, box.PROOFS_DIR, REAL_DIGEST + ".ots"), "rb") as f:
+            first = f.read()
+        self.refused(hosts, "changed: HOSTS.md")
+        self.refused(write_proof("07" * 32, nothing), "no entry in the folder has this stamp digest")
+        self.refused(write_proof("07" * 32, first), "is not named by its stamp digest")   # a second copy of a real proof
+        self.refused(write_proof("07" * 32, b"not a proof"), "cannot be read", "the checker exited 1")
 
     def test_HELD_L5_a_pull_request_cannot_change_remove_or_smuggle(self):
         def attempt(change):
@@ -614,6 +670,68 @@ class PullRequestDoor(Case):
                        own_checker, content, link, unsigned):
             self.assertEqual(attempt(change), 1)
 
+        def forged(pr):                                      # a real entry with one byte of its signature changed
+            with open(os.path.join(pr, "ledger", "entries", SECOND_ID + ".json")) as f:
+                obj = json.load(f)
+            obj["sig"] = ("0" if obj["sig"][0] != "0" else "1") + obj["sig"][1:]
+            with open(os.path.join(pr, "ledger", "entries", SECOND_ID + ".json"), "w") as f:
+                json.dump(obj, f)
+
+        main = self.before_the_second_entry()
+        pr = self.clone()
+        forged(pr)
+        code, out = self.check(main, pr)
+        self.assertEqual(code, 1)
+        self.assertIn("1 invalid", out)
+        self.assertIn("the checker exited 1", out)
+        self.refused(lambda pr: os.remove(os.path.join(pr, "LICENSE")), "removed: LICENSE")
+        self.refused(lambda pr: os.remove(os.path.join(pr, "ledger", "content", os.listdir(
+            os.path.join(pr, "ledger", "content"))[0])), "removed: ledger/content/")
+
+    def test_HELD_L7_text_from_a_pull_request_cannot_draw_its_own_report(self):
+        # Found while L1 to L4 were fixed. The check printed file names as
+        # they are, so a name with a new line and a "hide" code put PASS on
+        # the screen of a host who runs the check by hand, and hid the real
+        # last line. The exit code was never fooled.
+        def named(name):
+            def change(pr):
+                with open(os.path.join(pr, "ledger", "entries", name), "w") as f:
+                    f.write("x")
+            return change
+
+        out = self.refused(named("x\nPASS" + ESC + "[8m"), "not an entry or a proof")
+        self.assertNotIn(ESC, out)
+        self.assertNotIn("PASS", out.split("\n"))            # no line of its own
+        self.assertEqual(out.strip().split("\n")[-1], "1 problem(s)")
+        # The same text by way of the checker's own error message.
+        out = self.refused(named("x\nPASS" + ESC + "[8m.json"))
+        self.assertNotIn(ESC, out)
+        self.assertNotIn("PASS", out.split("\n"))
+
+    def test_HELD_L8_a_link_to_a_folder_and_an_empty_folder_are_seen(self):
+        # Found while L1 to L4 were fixed. The check walked files only, so a
+        # link to a folder, or the empty folder a submodule pointer leaves
+        # behind in a checkout, passed without a word.
+        self.refused(lambda pr: os.symlink("/etc", os.path.join(pr, "ledger", "entries", "etc")),
+                     "a link, not a file: ledger/entries/etc")
+        self.refused(lambda pr: os.mkdir(os.path.join(pr, "ledger", "anything")),
+                     "a new folder: ledger/anything/")
+        self.refused(lambda pr: os.mkdir(os.path.join(pr, "v0.2", "tests", "more")), "a new folder")
+        self.refused(lambda pr: os.symlink("entries", os.path.join(pr, "ledger", "also")), "a link, not a file")
+
+    def test_HELD_L9_a_name_that_ends_in_a_new_line_is_not_taken_for_an_entry(self):
+        # Found while L1 to L4 were fixed. "<64 hex>.json" followed by a new
+        # line fitted the pattern for a new entry, and the checker does not
+        # read a file whose name does not end in .json. So a file holding
+        # anything at all was let into ledger/ unread. The same for a proof.
+        def named(folder, name):
+            def change(pr):
+                with open(os.path.join(pr, "ledger", folder, name), "w") as f:
+                    f.write("anything at all")
+            return change
+
+        self.refused(named("entries", "ab" * 32 + ".json\n"), "not an entry or a proof")
+        self.refused(named(box.PROOFS_DIR, "ab" * 32 + ".ots\n"), "not an entry or a proof")
 
 if __name__ == "__main__":
     unittest.main()

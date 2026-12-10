@@ -48,10 +48,13 @@ Do not use `git add -A` or `git add .` here. `v0.2/me/` holds your private key. 
 
 Every pull request that touches `ledger/` is checked by `tools/check_entries.py`, using the checker from the main branch and not the one in the pull request. It passes when:
 
-1. Nothing outside `ledger/` and `HOSTS.md` is changed.
-2. Nothing already in `ledger/` is changed or removed. `bitcoin-headers.json` may gain block headers.
-3. The only new files are `ledger/entries/<id>.json` and `ledger/proofs/<digest>.ots`.
-4. The checker reads the folder with exit code 0, and no entry is invalid or without a Bitcoin date.
+1. Nothing outside `ledger/` is changed. A change to `HOSTS.md` goes in a pull request of its own.
+2. Nothing already in `ledger/` is changed or removed. `bitcoin-headers.json` may gain block headers, and nothing else in it changes. If your tools rewrote its `source` line, put the line back as it is on the main branch.
+3. The only new files are `ledger/entries/<id>.json` and `ledger/proofs/<digest>.ots`: an entry named by its id, and its proof named by its stamp digest. No new folder and no link. This host does not take a proof without its entry.
+4. Every block header you add shows its height, and your proof or your entry's not-before block arrives at it.
+5. The checker reads the folder with exit code 0, and no entry is invalid, stored twice or without a Bitcoin date.
+
+The steps above give you exactly that. `BREAKS.md`, section L, says what each rule is there to stop.
 
 You can run the same check yourself, with a clean clone of the main branch as the first folder and your branch as the second:
 
