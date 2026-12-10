@@ -26,7 +26,7 @@ cd v0.2 && python3 -m unittest tests.test_break -v
 | Trap | Nobody attacks. The tools do what `SPEC.md` says, and a careful person is still caught. | `TRAP`: the test passes while the trap is there |
 | Open | A hole in the design with nothing to run yet. | none |
 
-**The count.** 17 attacks work. 5 are stated limits. 1 was not run (L6). 6 are open in the design with no test. 34 attempts held, 7 of them attacks on the pull request check that worked until it was fixed.
+**The count.** 17 attacks work. 5 are stated limits. 1 was tried on GitHub and held, with no test in this book (L6). 6 are open in the design with no test. 34 attempts held, 7 of them attacks on the pull request check that worked until it was fixed.
 
 Counted on their own: 7 traps that need no attacker (section T), each with a test. Two of them were wrong lines in this repository's own pages, and those lines are corrected.
 
@@ -204,7 +204,7 @@ A ledger folder is one view. Nothing in it says what was left out.
 
 This repository is such a host. `tools/check_entries.py` runs on every pull request that touches `ledger/`. A pass is not a review. Each of these needs the host to merge without reading the whole change.
 
-L1 to L4 worked on December 9, 2026. L7 to L9 were found while those were fixed. The check was changed the same day and refuses all seven now. L6 is still open.
+L1 to L4 worked on December 9, 2026. L7 to L9 were found while those were fixed. The check was changed the same day and refuses all seven now. L6 was tried on GitHub the same day. It worked once, and held after a repository setting was added.
 
 ### L1. One junk header passed, then blocked every later pull request
 
@@ -233,9 +233,12 @@ L1 to L4 worked on December 9, 2026. L7 to L9 were found while those were fixed.
 
 ### L6. The pull request brings its own workflow
 
-- **How.** GitHub runs a `pull_request` workflow from the file in the pull request, not from the main branch. A pull request can change `.github/workflows/entries.yml` so that the check does nothing and still shows green. The script takes the checker from the main branch, but the workflow that calls the script does not come from there.
-- **Status.** Not run here: it follows from how GitHub documents the event. By default GitHub holds workflow runs from first-time contributors until the host approves them.
-- **Changed, not tried yet.** The workflow now uses the `pull_request_target` event. GitHub takes that workflow from the default branch, so a pull request cannot change it. The pull request's files are checked out as data and nothing from them is run. The run fails if the merge GitHub gives is not of the pull request and the target branch as they stand. Until a pull request that changes the workflow has been tried against it, the status stays "not run". With this event GitHub no longer holds runs from first-time contributors.
+- **How.** GitHub runs a `pull_request` workflow from the file in the pull request, not from the main branch. A pull request can change `.github/workflows/entries.yml` so that the check does nothing and still shows green. The script takes the checker from the main branch, but the workflow that called the script did not come from there.
+- **Fixed.** The workflow uses the `pull_request_target` event. GitHub takes that workflow from the default branch, so a pull request cannot change it. The pull request's files are checked out as data and nothing from them is run. The run fails if the merge GitHub gives is not of the pull request and the target branch as they stand.
+- **Tried, and it worked the first time.** On December 9, 2026, test pull request 8 replaced the workflow with one that does nothing and added a junk file under `ledger/`. GitHub blocks `pull_request_target` on a public repository unless an Actions policy allows it. The check from the main branch did not start. The pull request's own workflow ran and showed green.
+- **Tried again, and it held.** The host added an Actions policy that allows `pull_request_target` for `.github/workflows/entries.yml` and no other event. The same pull request went red, with `FAIL changed: .github/workflows/entries.yml` and `FAIL not an entry or a proof: ledger/l6-test-junk.txt`. The pull request's own workflow did not start. The green mark from the first try stayed listed beside the red one, because it was the same commit.
+- **What a host has to do.** The policy is a setting on the repository, not a file in it. A copy or a fork of this repository does not carry it. A host on GitHub adds it under Settings, Actions, Policies, then opens a pull request like number 8 and reads the result. Without the policy the check never starts and a pull request can show green.
+- **Status.** Held on GitHub, for a pull request from a branch of this repository. Not tried from a fork. Not tried with a second workflow file that names its job `check`. There is no test in this book, because it takes GitHub to run it. With this event GitHub no longer holds runs from first-time contributors.
 
 ### L7. A file name drew its own report
 
