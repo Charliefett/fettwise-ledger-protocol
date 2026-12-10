@@ -6,6 +6,7 @@ Every attack we know of against review release 0.2-review-1: who it hits, how it
 
 - December 7 and 8, 2026: `v0.2/tests/test_break.py`, inside the signed release. Its open holes are in `v0.2/papers/known-gaps.md`.
 - December 9, 2026: `breaks/test_attack_book.py`, run against this repository at `b58f046`. These findings are newer than the release, so they have no gap number yet. They go into `known-gaps.md` with the next release.
+- December 9, 2026, later the same day: the pull request check, `tools/check_entries.py`, was fixed. It is outside the signed release, so it can change without a new one. L1 to L4 are held now. Three more holes in the check were found while it was fixed (L7 to L9), and the same change closes them.
 
 **Run them yourself.**
 
@@ -23,7 +24,7 @@ cd v0.2 && python3 -m unittest tests.test_break -v
 | Held | The attack fails. | `HELD` |
 | Open | A hole in the design with nothing to run yet. | none |
 
-**The count.** 21 attacks work. 5 are stated limits. 1 was not run (L6). 6 are open in the design with no test. 27 attempts held.
+**The count.** 17 attacks work. 5 are stated limits. 1 was not run (L6). 6 are open in the design with no test. 34 attempts held, 7 of them attacks on the pull request check that worked until it was fixed.
 
 No cryptographer has reviewed any of this (gap 29). An attack missing from this list is not an attack that fails.
 
@@ -199,35 +200,61 @@ A ledger folder is one view. Nothing in it says what was left out.
 
 This repository is such a host. `tools/check_entries.py` runs on every pull request that touches `ledger/`. A pass is not a review. Each of these needs the host to merge without reading the whole change.
 
-### L1. One junk header passes, then blocks every later pull request
+L1 to L4 worked on December 9, 2026. L7 to L9 were found while those were fixed. The check was changed the same day and refuses all seven now. L6 is still open.
 
-- **How.** A pull request adds a line to `bitcoin-headers.json`: any height, 80 zero bytes, nothing that shows a height. The check passes and the checker says nothing about it (gap 37). After the merge, the tools drop that line whenever they write the file, as they are built to. The check reads that as "block was changed or removed", so every pull request made by following `ENTRIES.md` fails until the host repairs the file by hand.
-- **Status.** Works: `test_BREAK_L1_one_junk_header_passes_and_then_blocks_every_pull_request_the_tools_make`.
+### L1. One junk header passed, then blocked every later pull request
 
-### L2. A pull request rewrites the line every reader sees
+- **How.** A pull request added a line to `bitcoin-headers.json`: any height, 80 zero bytes, nothing that shows a height. The check passed and the checker said nothing about it (gap 37). After the merge, the tools dropped that line whenever they wrote the file, as they are built to. The check read that as "block was changed or removed", so every pull request made by following `ENTRIES.md` failed until the host repaired the file by hand.
+- **Fixed.** A block header that a pull request adds has to show its height, and a proof or a not-before block in the folder has to arrive at it.
+- **Status.** Held: `test_HELD_L1_a_header_that_nothing_uses_is_refused`.
 
-- **How.** The check compares headers and heights in `bitcoin-headers.json`, not the `source` string. A pull request sets it to the text of R5 and passes. After the merge, everyone who runs the checker on this repository sees it.
-- **Status.** Works: `test_BREAK_L2_a_pull_request_rewrites_the_source_line_every_reader_sees`.
+### L2. A pull request rewrote the line every reader sees
 
-### L3. A copy under another name passes
+- **How.** The check compared headers and heights in `bitcoin-headers.json`, not the `source` string. A pull request set it to the text of R5 and passed. After the merge, everyone who ran the checker on this repository would have seen it.
+- **Fixed.** Nothing in `bitcoin-headers.json` may change but its block headers, which may only be added. An author whose tools rewrote the `source` line puts it back as it is on the main branch.
+- **Status.** Held: `test_HELD_L2_the_source_line_every_reader_sees_cannot_be_rewritten`. R5 itself is in the checker and still works.
 
-- **How.** A pull request adds a copy of an existing entry under a file name that sorts first. The check passes. The report then lists the real file as the extra copy.
-- **Status.** Works: `test_BREAK_L3_a_copy_under_another_name_passes_and_the_first_entry_reads_as_the_copy`.
+### L3. A copy under another name passed
 
-### L4. A rewritten host list and a proof of nothing pass
+- **How.** A pull request added a copy of an existing entry under a file name that sorts first. The check passed. The report then listed the real file as the extra copy.
+- **Fixed.** An entry file has to be named by its id, and no entry may be stored twice.
+- **Status.** Held: `test_HELD_L3_a_copy_of_an_entry_under_another_name_is_refused`.
 
-- **How.** `HOSTS.md` may change in any way, so a pull request can replace the list of hosts. It can also add proof files that no entry uses.
-- **Status.** Works: `test_BREAK_L4_a_rewritten_hosts_list_and_a_proof_of_nothing_pass`.
+### L4. A rewritten host list and a proof of nothing passed
+
+- **How.** `HOSTS.md` could change in any way, so a pull request that added an entry could also replace the list of hosts. It could add proof files that no entry uses.
+- **Fixed.** A pull request that touches `ledger/` may change nothing outside it. A change to `HOSTS.md` goes in a pull request of its own, which the check does not run on and the host reads. A proof file has to be named by its stamp digest, and an entry in the folder has to have that stamp digest.
+- **What that rules out.** This host does not take a proof without its entry. Someone who seals keeps the proof and sends it with the entry at the reveal.
+- **Status.** Held: `test_HELD_L4_a_rewritten_hosts_list_and_a_proof_of_nothing_are_refused`.
 
 ### L6. The pull request brings its own workflow
 
 - **How.** GitHub runs a `pull_request` workflow from the file in the pull request, not from the main branch. A pull request can change `.github/workflows/entries.yml` so that the check does nothing and still shows green. The script takes the checker from the main branch, but the workflow that calls the script does not come from there.
 - **Status.** Not run here: it follows from how GitHub documents the event. By default GitHub holds workflow runs from first-time contributors until the host approves them.
+- **Proposed, not decided.** Have GitHub take the workflow from the main branch (the `pull_request_target` event), reading the pull request's files and running nothing from them. Not tried.
 
-- **Prevent today, for L1 to L6.** The host reads every changed file, runs `python3 tools/check_entries.py` from a clean clone of the main branch, and compares each block hash with a Bitcoin node, as `ENTRIES.md` says.
-- **Proposed, not decided.** The check refuses a header that shows no height or that no entry uses, a changed `source`, an entry whose file name is not its id, and a proof no entry uses, and it reports a changed `HOSTS.md`. `tools/` is outside the signed release, so this can change now.
+### L7. A file name drew its own report
 
-What the check does stop: `test_HELD_L5_a_pull_request_cannot_change_remove_or_smuggle`. A changed or respaced entry, a removed proof, a replaced header, a changed checker, a content file, a link, and an entry with no stamp all fail.
+- **How.** The check printed file names as they are. A name with a new line and a terminal control code put "PASS" on the screen of a host who ran the check by hand, and hid the real last line. The exit code was not fooled, so the check on GitHub stayed red.
+- **Fixed.** The check prints plain characters only.
+- **Status.** Held: `test_HELD_L7_text_from_a_pull_request_cannot_draw_its_own_report`.
+
+### L8. A link to a folder and an empty folder went unseen
+
+- **How.** The check compared files. A link to a folder is not a file, and neither is the empty folder that a pointer to another repository (a submodule) leaves in a checkout. A pull request could add either one anywhere and pass.
+- **Fixed.** The check sees folders and links, and refuses a new one.
+- **Status.** Held: `test_HELD_L8_a_link_to_a_folder_and_an_empty_folder_are_seen`. The test makes an empty folder. A real submodule pointer, checked out with git, left such a folder and was refused. It was not run on GitHub.
+
+### L9. A name that ends in a new line was let in unread
+
+- **How.** A file named `<64 hex>.json` followed by a new line fitted the pattern for a new entry. The checker reads only names that end in `.json`, so it skipped the file. A pull request could put a file holding anything into `ledger/` and pass. The same for a proof.
+- **Fixed.** The whole name has to fit the pattern.
+- **Status.** Held: `test_HELD_L9_a_name_that_ends_in_a_new_line_is_not_taken_for_an_entry`.
+
+- **Prevent today, for L6 and for whatever is not found yet.** The host reads every changed file, runs `python3 tools/check_entries.py` from a clean clone of the main branch, goes by its exit code, and compares each block hash with a Bitcoin node, as `ENTRIES.md` says.
+- **Not looked at.** The check compares what files hold, not whether a file is marked as a program. A pull request can set that mark and pass. Nothing in this repository is run that way.
+
+What the check also stops: `test_HELD_L5_a_pull_request_cannot_change_remove_or_smuggle`. A changed or respaced entry, a removed file, a replaced header, a changed checker, a content file, a link, an entry with no stamp, and an entry with a changed signature all fail. An honest pull request still passes: `test_an_honest_pull_request_still_passes` replays the second entry of this ledger.
 
 ---
 
@@ -241,13 +268,13 @@ What the check does stop: `test_HELD_L5_a_pull_request_cannot_change_remove_or_s
 | 22 | Nobody is paid to host. Any copy can be the next host. |
 | 29 | No cryptographer has reviewed v0.2. |
 
-Open in the build: gap 37 (a header whose height proof fails is reported only when something names it; L1 uses this), gap 38 (the checker reads a block's first transaction only as far as its input script), gap 39 (the key is stored unencrypted; A5 and gap 16 start here).
+Open in the build: gap 37 (a header whose height proof fails is reported only when something names it; L1 used this), gap 38 (the checker reads a block's first transaction only as far as its input script), gap 39 (the key is stored unencrypted; A5 and gap 16 start here).
 
 ---
 
 ## Tried and held
 
-25 tests named HELD in `v0.2/tests/test_break.py`, and 2 in `breaks/test_attack_book.py`.
+25 tests named HELD in `v0.2/tests/test_break.py`, and 9 in `breaks/test_attack_book.py`.
 
 - **Moving a real stamp to another block.** The first real stamp filed under block 979000, or under block 0, gets no date. An entry cannot claim it was signed after a block that does not exist. A host fetch does not carry a relabeled header into a member's copy, and a host cannot hold a header's place in a copy.
 - **Passing off a block as a block of another height.** A node inside the merkle tree offered as the first transaction, the transaction with its witness data, another transaction or another path, a transaction that states the height but is not in the block, a block from before blocks stated their height, a header without the work, a cheap made-up block.
@@ -255,6 +282,7 @@ Open in the build: gap 37 (a header whose height proof fails is reported only wh
 - **Forged and reused signatures.** A forged signature, a malleated signature, a swapped signed field, a signature replayed from another entry, another entry's proof, a duplicate JSON key, uppercase hex.
 - **A copier against an author who seals first** (A1).
 - **A pull request that changes, removes or smuggles a file** (L5).
+- **A pull request with a junk header, a rewritten source line, a copy of an entry, a rewritten host list, a proof of nothing, a file name that draws a report, a hidden folder or link, or a name that ends in a new line** (L1 to L4, L7 to L9). Each of these worked until the check was fixed on December 9, 2026.
 
 The tests in `test_box.py`, `test_stamper.py`, `test_first_post.py` and `test_not_before.py` cover more. `v0.2/README.md` lists what they show.
 

@@ -11,7 +11,7 @@ The two are separate copies. An entry merged here is not copied to fettventures.
 
 ## List your own
 
-Serve a folder made with `python3 host.py publish` from any static web server, then open a pull request that adds one row to the table above.
+Serve a folder made with `python3 host.py publish` from any static web server, then open a pull request that adds one row to the table above. Send it as a pull request of its own: one that also adds an entry is refused by the check (`ENTRIES.md`).
 
 A row in this list is not an endorsement. Nobody has to trust a host: fetching checks every file before it is written.
 
