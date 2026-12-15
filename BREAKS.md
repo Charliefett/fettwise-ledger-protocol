@@ -9,6 +9,7 @@ Every attack we know of against review release 0.2-review-1: who it hits, how it
 - December 9, 2026, later the same day: the pull request check, `tools/check_entries.py`, was fixed. It is outside the signed release, so it can change without a new one. L1 to L4 are held now. Three more holes in the check were found while it was fixed (L7 to L9), and the same change closes them.
 - December 9, 2026, that evening: every step of the public guide (https://www.fettventures.com/ledger/guide) was run on a clean clone of this repository at `3fa7c77`. Seven traps came out of it (section T) and one limit of the build (section W). Nobody attacks in a trap. They have no gap number yet.
 - December 9, 2026, that night: the first steps of `ENTRIES.md` were run at `6d2b975` on a Mac (macOS 15.5) with Apple's Python 3.9.6 and with Homebrew's Python 3.15.2, and on Linux with Python 3.13. One more trap came out of it (T8).
+- December 15, 2026: every item in this book was gone through against this repository at `11bc694`, and `proposals/` now holds a written and tested fix, a design note or "stated limit" for each one (`proposals/README.md`). The fixes are not decided and nothing in `v0.2/` is changed. One more attack came out of the work (H4), and one trap was closed outside the release (T3).
 
 **Run them yourself.**
 
@@ -27,9 +28,9 @@ cd v0.2 && python3 -m unittest tests.test_break -v
 | Trap | Nobody attacks. The tools do what `SPEC.md` says, and a careful person is still caught. | `TRAP`: the test passes while the trap is there |
 | Open | A hole in the design with nothing to run yet. | none |
 
-**The count.** 17 attacks work. 5 are stated limits. 1 was tried on GitHub and held, with no test in this book (L6). 6 are open in the design with no test. 34 attempts held, 7 of them attacks on the pull request check that worked until it was fixed.
+**The count.** 18 attacks work. 5 are stated limits. 1 was tried on GitHub and held, with no test in this book (L6). 6 are open in the design with no test. 34 attempts held, 7 of them attacks on the pull request check that worked until it was fixed.
 
-Counted on their own: 8 traps that need no attacker (section T), each with a test. Three of them were wrong lines in this repository's own pages. Those lines are corrected, except one inside the signed release (T8).
+Counted on their own: 8 traps that need no attacker (section T), each with a test. One of them is closed (T3), so 7 are left. Three of them were wrong lines in this repository's own pages. Those lines are corrected, except one inside the signed release (T8).
 
 No cryptographer has reviewed any of this (gap 29). An attack missing from this list is not an attack that fails.
 
@@ -112,10 +113,10 @@ No cryptographer has reviewed any of this (gap 29). An attack missing from this 
 
 - **How.** You build on entry T and your entry is anchored. If T is shown without a proof, or with a later date than yours, your entry is reported invalid, although your own anchor already shows T's id existed. T's author can do this by stamping late. A host can do it by holding back one proof. So can anyone who holds T's entry file and adds it to a folder without its proof.
 - **Prevent today.** Cite only entries that already have a date on the same host (`ENTRIES.md`).
-- **Proposed, not decided.** The rule for a cited entry with no date, or a later one.
-- **Status.** Works: `test_BREAK_F2_author_of_a_cited_entry_invalidates_the_citer`, `test_BREAK_F2_host_withholding_a_cited_proof_turns_an_honest_entry_invalid`.
+- **Proposed, not decided.** Another entry's date no longer makes an entry invalid. The citing entry keeps its own date and counts, and the report says the cited entry has no date or a later one. The cited entry gets no date from the link. Written and tested in `proposals/built_on_rule/`: 8 added and 3 removed lines of `checker.py`, to go into the next release if it is decided.
+- **Status.** Works: `test_BREAK_F2_author_of_a_cited_entry_invalidates_the_citer`, `test_BREAK_F2_host_withholding_a_cited_proof_turns_an_honest_entry_invalid`. With the proposed rule both fail: `test_FIXED_F2_the_author_of_a_cited_entry_cannot_invalidate_the_citer`, `test_FIXED_F2_a_host_withholding_a_cited_proof_cannot_invalidate_the_citer`.
 
-See also H3: a host can do this inside your own copy, and a later fetch does not undo it.
+See also H3 and H4: a host can do this inside your own copy, and a later fetch does not undo it.
 
 ---
 
@@ -197,7 +198,15 @@ A ledger folder is one view. Nothing in it says what was left out.
 - **How.** H1 and F2 together. Entry V builds on entry T. A host cuts T's proof so that T reads later than V. In your copy V is invalid, and fetching T again from an honest host does not repair it.
 - **Prevent today.** As H1.
 - **Proposed, not decided, for H1 to H3.** Keep whichever proof gives the earlier checked block, or merge the two.
-- **Status.** Works: `test_BREAK_H3_a_cut_proof_from_a_host_makes_an_honest_citing_entry_invalid_for_good`.
+- **Status.** Works: `test_BREAK_H3_a_cut_proof_from_a_host_makes_an_honest_citing_entry_invalid_for_good`. With the rule proposed for F2 the citing entry stays valid, and what is left is H1: `test_FIXED_H3_a_cut_proof_from_a_host_cannot_invalidate_a_citing_entry`.
+
+### H4. A late proof of your last entry makes your next entry invalid, and voids your retirement
+
+- **How.** H3 with one author. Your entry a has a date. Your next entry b follows a and is in a later block. A host serves a with a proof that reads later than b: the proof with its earlier path cut off (H1), or a new one, because anyone who knows a's stamp digest can stamp it again and stamping needs no key (`SPEC.md`, section 5). In a member's copy b is invalid, with "previous entry is anchored later than this one", and fetching a again from an honest host does not repair it. You do the same to yourself if you stamp a after b.
+- **The retirement.** The signer chains a retirement to the key's last entry, so b can be the retirement. A thief with a stolen key stamps your last entry again and serves it with the late proof. In a copy that took that proof first, your retirement is invalid and has no effect, and the thief's later entries count. Asking a second host about the key, which is what R1 says to do, does not help: the retirement arrives and stays invalid.
+- **Prevent today.** As H1: fetch into an empty folder from a second host and compare the anchors. Wait for an entry's proof to reach a block before you sign the next one.
+- **Proposed, not decided.** The rule proposed for F2 covers this line too (`proposals/built_on_rule/`, part B). With it the retirement takes effect and the thief's entry does not count. Your own last entry is still pinned at the late date in that copy, which is H1.
+- **Status.** Works: `test_BREAK_H4_a_cut_proof_from_a_host_makes_the_owners_own_next_entry_invalid`, `test_BREAK_H4_a_late_proof_voids_a_retirement_and_an_honest_host_does_not_heal_it`. Found on December 15, 2026. No gap number yet. The second stamp is a mined block, as in the other mined tests: it was not made at a real calendar. With the proposed rule both fail: `test_FOUND_a_cut_proof_makes_the_owners_own_next_entry_invalid`, `test_FOUND_a_late_proof_voids_a_retirement_and_an_honest_host_does_not_heal_it`.
 
 ---
 
@@ -284,12 +293,12 @@ Found on December 9, 2026, while every step of the public guide was run on a cle
 - **Proposed, not decided.** `publish` refuses an entry with no date unless it is told to go on.
 - **Status.** Works: `test_TRAP_T2_the_host_tool_publishes_an_entry_that_has_no_date`.
 
-### T3. The ignore rule names two folders
+### T3. The ignore rule named two folders
 
-- **How.** The top `.gitignore` keeps `v0.2/me/` and `v0.2/myledger/` out of git. Those are the names `ENTRIES.md` uses. A key folder made with another `--home` name is not ignored. Neither is your content file, a host folder, or a copy you fetched beside them. `git add -A` or `git add .` stages all of it, and a push makes it public. The pull request check then fails with `not an entry or a proof`, and by then the key file is already on GitHub.
-- **Prevent today.** Use the names `me` and `myledger`. Stage with `git add ledger/` and nothing else, and read `git status` before you commit (`ENTRIES.md`). A key file that was pushed is a copied key: retire the key.
-- **Proposed, not decided.** Keep the key folder outside the clone, or ignore everything under `v0.2/` that is not part of the release.
-- **Status.** Works: `test_TRAP_T3_the_ignore_rule_names_two_folders_and_no_others`.
+- **How.** The top `.gitignore` kept `v0.2/me/` and `v0.2/myledger/` out of git, the names `ENTRIES.md` uses, and nothing else. A key folder made with another `--home` name was not ignored. Neither was your content file, a host folder, or a copy you fetched beside them. `git add -A` or `git add .` staged all of it, and a push made it public. The pull request check then failed with `not an entry or a proof`, and by then the key file was already on GitHub.
+- **Fixed.** On December 15, 2026 the top `.gitignore` was widened: everything inside `v0.2/` that is not part of the release is ignored. `.gitignore` is outside the signed release, so it could change without a new one.
+- **What that does not reach.** A key folder made outside `v0.2/`. Stage with `git add ledger/` and nothing else, and read `git status` before you commit (`ENTRIES.md`). A key file that was pushed is a copied key: retire the key.
+- **Status.** Held: `test_HELD_T3_the_ignore_rule_covers_whatever_is_made_inside_the_release_folder`.
 
 ### T4. The signer cannot print its help without coincurve
 
@@ -344,7 +353,7 @@ Open in the build, with no gap number yet: **the headers file does not split.** 
 
 ## Tried and held
 
-25 tests named HELD in `v0.2/tests/test_break.py`, and 9 in `breaks/test_attack_book.py`.
+25 tests named HELD in `v0.2/tests/test_break.py`, and 10 in `breaks/test_attack_book.py`. Nine of the ten are attacks that were tried. The tenth is the trap T3, closed on December 15, 2026.
 
 - **Moving a real stamp to another block.** The first real stamp filed under block 979000, or under block 0, gets no date. An entry cannot claim it was signed after a block that does not exist. A host fetch does not carry a relabeled header into a member's copy, and a host cannot hold a header's place in a copy.
 - **Passing off a block as a block of another height.** A node inside the merkle tree offered as the first transaction, the transaction with its witness data, another transaction or another path, a transaction that states the height but is not in the block, a block from before blocks stated their height, a header without the work, a cheap made-up block.

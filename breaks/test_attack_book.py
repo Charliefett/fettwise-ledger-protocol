@@ -519,6 +519,72 @@ class MemberCopyMined(Mined):
         fetch(honest.dir, copy, T["id"].hex())               # does not heal
         self.assertEqual(tb.row(box.check_ledger(copy), V["id"])["status"], "invalid")
 
+    def test_BREAK_H4_a_cut_proof_from_a_host_makes_the_owners_own_next_entry_invalid(self):
+        # Found on December 15, 2026. H3 without a second author. One key
+        # signs a, then b, which follows a. a reached blocks 50 and 300
+        # through two calendars and b is in block 100. A host serves a's
+        # proof with the path to block 50 cut off. The checker then reads
+        # "previous entry is anchored later than this one" and b is invalid.
+        owner = tb.key(172)
+        honest = tb.Ledger(self)
+        a = tb.make_entry(owner, fp("a"))
+        b = tb.make_entry(owner, fp("b"), prev=a["id"])
+        honest.put(a)
+        honest.put(b)
+        early, root50, shown50 = tb.proof_to_block(digest_of(a), 50)
+        late, root300, shown300 = tb.proof_to_block(digest_of(a), 300)
+        d, tree = box.parse_proof(early)
+        stamper.merge(tree, box.parse_proof(late)[1])
+        honest.proof(stamper.serialize_proof(d, tree))
+        honest.header(50, tb.mine_header(root50), shown50)
+        honest.header(300, tb.mine_header(root300), shown300)
+        honest.stamp(b, 100)
+        self.assertEqual(tb.row(honest.check(), b["id"])["status"], "valid")
+        slow = tb.Ledger(self, base=honest.dir)
+        slow.proof(late)
+        copy = os.path.join(self.tmp(), "mine")
+        fetch(slow.dir, copy, a["id"].hex())
+        fetch(slow.dir, copy, b["id"].hex())
+        r = tb.row(box.check_ledger(copy), b["id"])
+        self.assertEqual((r["status"], r["reasons"]),
+                         ("invalid", ["previous entry is anchored later than this one"]))
+        fetch(honest.dir, copy, a["id"].hex())               # does not heal
+        self.assertEqual(tb.row(box.check_ledger(copy), b["id"])["status"], "invalid")
+
+    def test_BREAK_H4_a_late_proof_voids_a_retirement_and_an_honest_host_does_not_heal_it(self):
+        # The signer chains a retirement to the key's last entry. So H4 hits
+        # the retirement itself. The owner signed a (block 50) and retired
+        # the key (block 200). A thief with the key signs x (block 350).
+        # Stamping needs no key (SPEC.md, section 5): the thief stamps a's
+        # digest again and holds a proof of a to block 300, with no path to
+        # block 50. The thief's host serves a with that proof, and x.
+        owner = tb.key(173)
+        honest = tb.Ledger(self)
+        a = tb.make_entry(owner, fp("owner's work"))
+        retire = tb.make_entry(owner, box.retire_fp(tb.bip340_pubkey(owner)), prev=a["id"])
+        honest.put(a)
+        honest.put(retire)
+        honest.stamp(a, 50)
+        honest.stamp(retire, 200)
+        thief = tb.Ledger(self)
+        x = tb.make_entry(owner, fp("signed by the thief"), prev=a["id"])
+        thief.put(a)
+        thief.put(x)
+        thief.stamp(a, 300)                                  # a real stamp, made late
+        thief.stamp(x, 350)
+        copy = os.path.join(self.tmp(), "mine")
+        fetch(thief.dir, copy, a["id"].hex())
+        fetch(thief.dir, copy, x["id"].hex())
+        self.assertTrue(tb.row(box.check_ledger(copy), x["id"])["counts"])       # R1 so far
+        # The member does what R1 says and asks a second host about the key.
+        fetch(honest.dir, copy, retire["id"].hex())
+        fetch(honest.dir, copy, a["id"].hex())
+        rep = box.check_ledger(copy)
+        self.assertEqual(tb.row(rep, retire["id"])["reasons"],
+                         ["previous entry is anchored later than this one"])
+        self.assertEqual(rep["retired_keys"], {})                               # the retirement has no effect
+        self.assertTrue(tb.row(rep, x["id"])["counts"])                         # the thief's entry still counts
+
 
 # ==================================== L: the host that takes pull requests
 
@@ -784,11 +850,12 @@ class Traps(Case):
         self.assertTrue(os.path.isfile(os.path.join(to, "entries", SECOND_ID + ".json")))
         self.assertFalse(os.path.exists(os.path.join(to, box.PROOFS_DIR, SECOND_DIGEST + ".ots")))
 
-    def test_TRAP_T3_the_ignore_rule_names_two_folders_and_no_others(self):
-        # .gitignore keeps v0.2/me/ and v0.2/myledger/ out of git. A key
-        # folder made with another --home name, the author's own file and a
-        # host folder made beside them are not ignored: "git add -A" stages
-        # them.
+    def test_HELD_T3_the_ignore_rule_covers_whatever_is_made_inside_the_release_folder(self):
+        # This was a trap until December 15, 2026: .gitignore named
+        # v0.2/me/ and v0.2/myledger/ and nothing else, so "git add -A"
+        # staged a key folder under another name, the author's own file, a
+        # host folder and a fetched copy. Now everything made inside v0.2/
+        # is ignored, and the release itself is not.
         if shutil.which("git") is None:
             self.skipTest("needs git")
         repo = self.tmp()
@@ -802,10 +869,17 @@ class Traps(Case):
 
         self.assertTrue(ignored("v0.2/me/myname/key.json"))
         self.assertTrue(ignored("v0.2/myledger/entries/" + "ab" * 32 + ".json"))
-        self.assertFalse(ignored("v0.2/keys/myname/key.json"))          # --home keys
-        self.assertFalse(ignored("v0.2/note.txt"))                      # the content
-        self.assertFalse(ignored("v0.2/hostfolder/content/" + "ab" * 32))
-        self.assertFalse(ignored("v0.2/mycopy/entries/" + "ab" * 32 + ".json"))
+        self.assertTrue(ignored("v0.2/keys/myname/key.json"))           # --home keys
+        self.assertTrue(ignored("v0.2/note.txt"))                       # the content
+        self.assertTrue(ignored("v0.2/hostfolder/content/" + "ab" * 32))
+        self.assertTrue(ignored("v0.2/mycopy/entries/" + "ab" * 32 + ".json"))
+        for name in sorted(os.listdir(BOX)):                            # every part of the release is still seen
+            if name != "__pycache__":
+                self.assertFalse(ignored("v0.2/" + name), name)
+        self.assertFalse(ignored("v0.2/tests/test_box.py"))
+        self.assertFalse(ignored("v0.2/papers/core-paper.md"))
+        # What the rule does not reach: a key folder made outside v0.2/.
+        self.assertFalse(ignored("keys/myname/key.json"))
 
     def test_TRAP_T4_the_signer_cannot_print_its_help_without_coincurve(self):
         # The checker, the stamper and the host tool need nothing installed.

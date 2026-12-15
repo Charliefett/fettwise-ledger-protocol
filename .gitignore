@@ -2,6 +2,25 @@
 v0.2/me/
 v0.2/myledger/
 
+# Everything else a person makes inside v0.2/ stays out of git too: a key
+# folder under another name, a content file, a host folder, a fetched copy
+# (BREAKS.md, T3). The lines with ! are the release itself.
+v0.2/*
+!v0.2/.gitignore
+!v0.2/LICENSE
+!v0.2/README.md
+!v0.2/RELEASE.md
+!v0.2/SPEC.md
+!v0.2/build_test_ledger.py
+!v0.2/checker.py
+!v0.2/host.py
+!v0.2/signer.py
+!v0.2/stamper.py
+!v0.2/first-post-rehearsal
+!v0.2/first-stamp
+!v0.2/papers
+!v0.2/tests
+
 # The virtual environment from the steps in ENTRIES.md. Python 3.9 does not ignore it by itself.
 .venv/
 
