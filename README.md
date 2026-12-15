@@ -15,6 +15,7 @@ The Fettwise Ledger Protocol records four facts about a contribution: who said i
 | `HOSTS.md` | The hosts that serve a ledger folder, and how to list yours. |
 | `tools/` | The check that runs on a pull request that adds an entry. It is not part of the signed release. |
 | `core/` | A draft: two parts of the checker, each cut out into one file. `core.py` (218 lines) says "this key signed this fingerprint". `date.py` (483 lines) says "this was in the world no later than this Bitcoin block". Each has a test that it gives the same verdict as the checker. It is not part of the signed release. |
+| `proposals/` | For every item in `BREAKS.md`: a fix that is written and tested, a design note, or "stated limit". None of it is decided, and nothing in `v0.2/` is changed by it. Start at `proposals/README.md`. |
 | `LICENSE` | MIT, for the code and `SPEC.md`. The papers are under CC BY 4.0 (`v0.2/papers/LICENSE.md`). |
 
 Where to start reading:
