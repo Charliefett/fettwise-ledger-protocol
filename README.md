@@ -13,6 +13,7 @@ The Fettwise Ledger Protocol records four facts about a contribution: who said i
 | `BREAKS.md` | The attacks that still work, the gaps that are open, the attacks that were tried and held, and how to report a new one. |
 | `ENTRIES.md` | How to add your own entry to this host, by pull request. |
 | `HOSTS.md` | The hosts that serve a ledger folder, and how to list yours. |
+| `COVER.md` | A draft, built on FLP and not part of it: a cover at the top of the signed file that says what a record is about, who was asked to sign it, what it builds on and which files are its evidence. It adds no field to the entry. The reader it describes is not in this repository yet. |
 | `tools/` | The check that runs on a pull request that adds an entry. It is not part of the signed release. |
 | `core/` | A draft: two parts of the checker, each cut out into one file. `core.py` (218 lines) says "this key signed this fingerprint". `date.py` (483 lines) says "this was in the world no later than this Bitcoin block". Each has a test that it gives the same verdict as the checker. It is not part of the signed release. |
 | `LICENSE` | MIT, for the code and `SPEC.md`. The papers are under CC BY 4.0 (`v0.2/papers/LICENSE.md`). |
